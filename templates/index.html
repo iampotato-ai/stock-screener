@@ -182,6 +182,7 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://unpkg.com/lucide@0.418.0/dist/umd/lucide.min.js"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=1.0.73">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/opensourceui-components.css') }}?v=1.0.0">
 </head>
 <body>
 
@@ -226,9 +227,13 @@
         })();
     </script>
     <div class="app-container">
+        <!-- OpenSourceUI Notification Mounts -->
+        <div id="signal-notification-mount"></div>
+        <div id="toast-container"></div>
+
         <!-- Sidebar or Header -->
         <header class="main-header">
-            <div class="logo-area" style="cursor: pointer;" onclick="if(typeof switchWorkspace === 'function') switchWorkspace('dashboard')">
+            <div class="logo-area" style="cursor: pointer;" onclick="if(typeof window.switchWorkspace === 'function') { window.switchWorkspace('dashboard'); } else { document.querySelector('.workspace-tab[data-view=\'dashboard\']')?.click(); }">
                 <div class="logo-icon">
                     <img src="{{ url_for('static', filename='img/logo_icon.png') }}" alt="Logo" style="width: 38px; height: 38px; object-fit: contain; display: block;" />
                 </div>
@@ -238,7 +243,34 @@
                 </div>
             </div>
             
-            <div class="header-controls" style="display: flex; gap: 0.75rem; align-items: center;">
+            <div class="header-controls" style="display: flex; gap: 0.6rem; align-items: center;">
+                <!-- OpenSourceUI Spotlight Bar Header Trigger -->
+                <div class="spotlight-header-search" onclick="if(window.SpotlightSearch) SpotlightSearch.open()" title="Quick Search (Ctrl+K)">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #64748b;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <span class="search-text">Search symbols, setups...</span>
+                    <kbd class="kbd-pill">Ctrl+K</kbd>
+                </div>
+
+                <!-- OpenSourceUI Live Scanner Terminal Toggle -->
+                <button type="button" class="header-action-btn" onclick="if(window.TerminalLog) TerminalLog.toggle()" title="Live Scanner Console (Ctrl+T)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                </button>
+
+                <!-- Minimalist Charting Platform Link -->
+                <a href="/chart" target="_blank" class="header-action-btn" title="Open MomentumScan Charts (TradingView Alternative)" style="text-decoration: none; display: flex; align-items: center; justify-content: center; color: #38bdf8;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                </a>
+
+                <!-- OpenSourceUI Keyboard Shortcuts Guide -->
+                <button type="button" class="header-action-btn" onclick="if(window.KeyboardShortcutsModal) KeyboardShortcutsModal.open()" title="Keyboard Shortcuts (?)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+                </button>
+
+                <!-- OpenSourceUI Delivery Notification Bell (Signals) -->
+                <button type="button" class="header-action-btn btn-bell" onclick="if(window.triggerPresetSignal) { window.triggerPresetSignal(); } else if(window.MomentumAlerts) { MomentumAlerts.toast('Analyzing active setups...', { type: 'info' }); }" title="Active Stage 2 + RS Elite Signals">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                    <span class="btn-badge-dot"></span>
+                </button>
                 <div class="market-session-badge" id="market-session-badge" style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; padding: 3px 8px; border-radius: var(--radius-sm, 6px); letter-spacing: 0.5px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); color: #94a3b8; transition: all 0.3s ease;">CLOSED</div>
                 <div class="system-status">
                     <span class="status-indicator online"></span>
@@ -302,12 +334,43 @@
                                  margin-left:var(--space-2); font-weight:bold;
                                  box-shadow:0 0 8px rgba(168,85,247,0.6);">0</span>
                 </button>
+                <a href="/chart" target="_blank" class="workspace-tab" id="tab-charts" style="text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 6px;" title="Open Minimalist Charts in new tab">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                    <span style="color: #38bdf8; font-weight: 600;">Charts ↗</span>
+                </a>
                 <div class="workspace-sliding-cap"></div>
             </div>
         </nav>
 
         <!-- Workspace View: Dashboard -->
         <div class="workspace-view active" id="view-dashboard">
+            <!-- OpenSourceUI Delivery Notification Component: Live Breakout Signal Hero Card -->
+            <div class="dashboard-signal-hero-banner" id="dashboard-signal-hero">
+                <div class="dsh-left">
+                    <div class="dsh-icon-wrap" style="background: rgba(56, 189, 248, 0.15); border-color: rgba(56, 189, 248, 0.3); color: #38bdf8;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+                    </div>
+                    <div class="dsh-content">
+                        <div class="dsh-header">
+                            <span class="dsh-title">⭐ Stage 2 + RS Elite Radar</span>
+                            <span class="dsh-badge">Analyzing Market</span>
+                            <span class="dsh-timestamp">Scanning 230+ universe symbols...</span>
+                        </div>
+                        <p class="dsh-desc" style="color: #94a3b8;">
+                            Scanning market universe for Stage 2 breakouts with RS ≥ 85, RVOL ≥ 1.2x, and Strong Institutional Money Stream...
+                        </p>
+                    </div>
+                </div>
+                <div class="dsh-actions">
+                    <button type="button" class="btn-tactile-3d" onclick="if(window.navigateToStage2RsElite) window.navigateToStage2RsElite()" style="padding: 6px 14px; font-size: 12px;">
+                        <span>Browse Preset in Screener →</span>
+                    </button>
+                    <button type="button" class="header-action-btn" onclick="document.getElementById('dashboard-signal-hero').style.display='none'" style="width: 26px; height: 26px; border: none; background: transparent; color: #64748b;" title="Dismiss banner">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+            </div>
+
             <!-- Stats Section -->
             <div class="breadth-bar glass-panel" id="breadth-bar">
     
@@ -685,7 +748,7 @@
                             <span id="auto-refresh-countdown"></span>
                         </div>
 
-                        <button class="btn btn-secondary" id="btn-export" title="Export all tabs to a multi-sheet Excel file">
+                        <button class="btn btn-secondary btn-download-state" id="btn-export" title="Export all tabs to a multi-sheet Excel file">
                             <i data-lucide="download" style="width: 16px; height: 16px;"></i>
                             <span class="btn-label">Export Excel</span>
                         </button>
@@ -747,6 +810,9 @@
                         <div class="filter-chip" data-value="Sector Leader">Leader</div>
                         <div class="filter-chip" data-value="Momentum Continuation">Momentum</div>
                         <div class="filter-chip" data-value="Earnings-Safe">Earnings-Safe</div>
+                        <div class="filter-chip" data-value="Delivery Breakout" style="border-color: rgba(16, 185, 129, 0.4); color: #34d399;" title="Volume Surge + Delivery % > 50% on Up Day (NSE MCP)">⚡ Delivery Breakout</div>
+                        <div class="filter-chip" data-value="Stealth Accumulation" style="border-color: rgba(59, 130, 246, 0.4); color: #60a5fa;" title="Consecutive high delivery sessions in tight base (NSE MCP)">🛡️ Stealth Accumulation</div>
+                        <div class="filter-chip" data-value="Episodic Surge" style="border-color: rgba(245, 158, 11, 0.4); color: #fbbf24;" title="+3% impulse move backed by heavy institutional delivery">🚀 Episodic Surge</div>
                     </div>
                 </div>
 
@@ -807,6 +873,16 @@
                         <input type="number" id="filter-rs-rating-min" class="range-filter-input" step="0.1" placeholder="Min">
                         <span class="range-filter-span">to</span>
                         <input type="number" id="filter-rs-rating-max" class="range-filter-input" step="0.1" placeholder="Max">
+                    </div>
+                </div>
+
+                <!-- Delivery % Filter (NSE MCP) -->
+                <div class="range-filter-group">
+                    <label for="filter-deliv-min" title="Official NSE Bhavcopy Delivery %"><span style="color: #10b981;">●</span> Delivery % (NSE MCP)</label>
+                    <div class="range-inputs-row">
+                        <input type="number" id="filter-deliv-min" class="range-filter-input" min="0" max="100" step="5" placeholder="Min %">
+                        <span class="range-filter-span">to</span>
+                        <input type="number" id="filter-deliv-max" class="range-filter-input" min="0" max="100" step="5" placeholder="Max %">
                     </div>
                 </div>
 
@@ -1380,140 +1456,245 @@
                 </div>
             </div>
 
-            <!-- Stats Header Cards -->
-            <div class="ipo-stats-grid">
-                <div class="ipo-stat-card glass-panel active" data-phase="all">
-                    <span class="stat-label">Total Recent IPOs</span>
-                    <span id="ipo-stat-total" class="stat-value">0</span>
+            <!-- Sub-tab Navigation -->
+            <div class="ipo-subtab-bar">
+                <button class="ipo-subtab active" data-subtab="ipo-base" id="ipo-subtab-base">
+                    <i data-lucide="target" style="width: 14px; height: 14px;"></i>
+                    <span>IPO Base</span>
+                </button>
+                <button class="ipo-subtab" data-subtab="all-ipos" id="ipo-subtab-all">
+                    <i data-lucide="list" style="width: 14px; height: 14px;"></i>
+                    <span>All IPOs</span>
+                </button>
+            </div>
+
+            <!-- ═══ IPO Base Sub-tab Content ═══ -->
+            <div class="ipo-subtab-content active" id="ipo-base-content">
+                <!-- Stage Summary Cards -->
+                <div class="ipo-base-stage-grid">
+                    <div class="ipo-base-stage-card active" data-stage="Forming" id="ipo-stage-forming">
+                        <span class="ipo-stage-count" id="ipo-base-forming-count">0</span>
+                        <span class="ipo-stage-label">Forming</span>
+                        <span class="ipo-stage-desc">resting before a breakout</span>
+                    </div>
+                    <div class="ipo-base-stage-card" data-stage="Fresh Breakout" id="ipo-stage-fresh">
+                        <span class="ipo-stage-count" id="ipo-base-fresh-count">0</span>
+                        <span class="ipo-stage-label">Fresh Breakouts</span>
+                        <span class="ipo-stage-desc">cleared pivot in the last 5 sessions</span>
+                    </div>
+                    <div class="ipo-base-stage-card" data-stage="Climbing" id="ipo-stage-climbing">
+                        <span class="ipo-stage-count" id="ipo-base-climbing-count">0</span>
+                        <span class="ipo-stage-label">Climbing</span>
+                        <span class="ipo-stage-desc">broke out earlier, still rising</span>
+                    </div>
+                    <div class="ipo-base-stage-card" data-stage="Played Out" id="ipo-stage-played">
+                        <span class="ipo-stage-count" id="ipo-base-played-count">0</span>
+                        <span class="ipo-stage-label">Played Out</span>
+                        <span class="ipo-stage-desc">stopped or trailed out</span>
+                    </div>
                 </div>
-                <div class="ipo-stat-card glass-panel" data-phase="HOT">
-                    <span class="stat-label">
-                        <span class="header-indicator-dot gap-go" style="width:6px; height:6px;"></span>
-                        HOT Phase
-                    </span>
-                    <span id="ipo-stat-hot" class="stat-value">0</span>
+
+                <!-- Sector Rotation Scatter Chart -->
+                <div class="ipo-scatter-section">
+                    <div class="ipo-scatter-header">
+                        <h3>
+                            <i data-lucide="scatter-chart" style="width: 16px; height: 16px; color: var(--accent-blue);"></i>
+                            IPO Sector Rotation
+                        </h3>
+                        <p class="ipo-scatter-subtitle">Where IPO sectors sit — click any sector dot to filter the stock cards below</p>
+                    </div>
+                    <div class="ipo-scatter-container" id="ipo-scatter-container">
+                        <canvas id="ipo-scatter-canvas" width="800" height="500"></canvas>
+                        <div class="ipo-scatter-tooltip hidden" id="ipo-scatter-tooltip"></div>
+                    </div>
                 </div>
-                <div class="ipo-stat-card glass-panel" data-phase="STABLE">
-                    <span class="stat-label">
-                        <span class="header-indicator-dot vwap" style="width:6px; height:6px;"></span>
-                        STABLE Phase
-                    </span>
-                    <span id="ipo-stat-stable" class="stat-value">0</span>
+
+                <!-- Sector Active Filter Banner -->
+                <div class="ipo-base-sector-banner hidden" id="ipo-base-sector-banner">
+                    <div class="ipo-sector-banner-left">
+                        <div class="ipo-sector-banner-icon">
+                            <i data-lucide="layers" style="width: 15px; height: 15px; color: #38bdf8;"></i>
+                        </div>
+                        <div class="ipo-sector-banner-text">
+                            <span>Filtering by Sector:</span>
+                            <strong id="ipo-active-sector-name">Capital Goods</strong>
+                            <span class="ipo-sector-badge-count" id="ipo-active-sector-count">0 stocks</span>
+                        </div>
+                    </div>
+                    <button class="ipo-clear-sector-btn" id="ipo-clear-sector-btn" onclick="clearIPOSectorFilter()">
+                        <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+                        Clear Filter
+                    </button>
                 </div>
-                <div class="ipo-stat-card glass-panel" data-phase="FADING">
-                    <span class="stat-label">
-                        <span class="header-indicator-dot rvol" style="width:6px; height:6px;"></span>
-                        FADING Phase
-                    </span>
-                    <span id="ipo-stat-fading" class="stat-value">0</span>
+
+                <!-- Stock Cards Grid -->
+                <div class="ipo-base-cards-header">
+                    <h3 id="ipo-base-cards-title">
+                        <span class="ipo-base-dot forming"></span>
+                        Forming — on watch
+                    </h3>
+                    <span class="ipo-base-cards-count" id="ipo-base-cards-count">0</span>
+                    <div class="ipo-base-cards-view-toggle">
+                        <button class="ipo-view-btn active" data-view="cards" id="ipo-base-view-cards">
+                            <i data-lucide="layout-grid" style="width: 14px; height: 14px;"></i>
+                            Cards
+                        </button>
+                        <button class="ipo-view-btn" data-view="list" id="ipo-base-view-list">
+                            <i data-lucide="list" style="width: 14px; height: 14px;"></i>
+                            List
+                        </button>
+                    </div>
                 </div>
-                <div class="ipo-stat-card glass-panel" data-phase="BROKEN">
-                    <span class="stat-label">
-                        <span class="header-indicator-dot focus" style="width:6px; height:6px; background:#6b7280; box-shadow:none;"></span>
-                        BROKEN Phase
-                    </span>
-                    <span id="ipo-stat-broken" class="stat-value">0</span>
+                <div class="ipo-base-cards-grid" id="ipo-base-cards-grid">
+                    <div class="ipo-base-loading" id="ipo-base-loading">
+                        <div class="loading-pulse-container" style="display: flex; justify-content: center; gap: 8px; margin-bottom: 12px;">
+                            <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out;"></div>
+                            <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out 0.2s;"></div>
+                            <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out 0.4s;"></div>
+                        </div>
+                        <p>Loading IPO base data...</p>
+                    </div>
                 </div>
             </div>
 
-            <!-- Filters Panel -->
-            <div class="ipo-filters-bar">
-                <div class="ipo-filters-group">
-                    <!-- Exchange Filter -->
-                    <div class="ipo-filter-item">
-                        <span class="ipo-filter-label">Exchange:</span>
-                        <div class="ipo-btn-group" id="ipo-exchange-filters">
-                            <button class="filter-chip active" data-val="all">All</button>
-                            <button class="filter-chip" data-val="NSE">NSE</button>
-                            <button class="filter-chip" data-val="BSE">BSE</button>
-                        </div>
+            <!-- ═══ All IPOs Sub-tab Content (existing table) ═══ -->
+            <div class="ipo-subtab-content" id="ipo-all-content">
+                <!-- Stats Header Cards -->
+                <div class="ipo-stats-grid">
+                    <div class="ipo-stat-card glass-panel active" data-phase="all">
+                        <span class="stat-label">Total Recent IPOs</span>
+                        <span id="ipo-stat-total" class="stat-value">0</span>
                     </div>
-                    
-                    <!-- Age Filter -->
-                    <div class="ipo-filter-item">
-                        <span class="ipo-filter-label">Listing Age:</span>
-                        <div class="ipo-btn-group" id="ipo-age-filters">
-                            <button class="filter-chip active" data-val="all">All</button>
-                            <button class="filter-chip" data-val="1m">1 Month</button>
-                            <button class="filter-chip" data-val="3m">3 Months</button>
-                            <button class="filter-chip" data-val="6m">6 Months</button>
-                            <button class="filter-chip" data-val="1y">1 Year</button>
-                            <button class="filter-chip" data-val="18m">18 Months</button>
-                        </div>
+                    <div class="ipo-stat-card glass-panel" data-phase="HOT">
+                        <span class="stat-label">
+                            <span class="header-indicator-dot gap-go" style="width:6px; height:6px;"></span>
+                            HOT Phase
+                        </span>
+                        <span id="ipo-stat-hot" class="stat-value">0</span>
                     </div>
-                    
-                    <!-- Volume Filter -->
-                    <div class="ipo-filter-item">
-                        <span class="ipo-filter-label">Volume Alert:</span>
-                        <div class="custom-select-wrapper" id="ipo-volume-select-wrapper">
-                            <button class="ipo-volume-select" id="btn-ipo-volume-filter" title="Filter by Volume Alert Status">
-                                <span id="selected-ipo-volume-filter-label">All Volume</span>
-                                <i data-lucide="chevron-down" class="select-arrow" style="width: 12px; height: 12px;"></i>
-                            </button>
-                            <div class="ipo-volume-dropdown hidden" id="ipo-volume-filter-dropdown">
-                                <div class="select-dropdown-item" data-value="ppv">
-                                    <input type="checkbox" style="cursor: pointer; pointer-events: none; width: 14px; height: 14px; accent-color: var(--accent-blue, #3b82f6);">
-                                    <span>🔵 Pocket Pivot</span>
-                                </div>
-                                <div class="select-dropdown-item" data-value="vol-surge">
-                                    <input type="checkbox" style="cursor: pointer; pointer-events: none; width: 14px; height: 14px; accent-color: var(--accent-blue, #3b82f6);">
-                                    <span>🟢 Volume Surge</span>
-                                </div>
-                                <div class="select-dropdown-item" data-value="dry-vol">
-                                    <input type="checkbox" style="cursor: pointer; pointer-events: none; width: 14px; height: 14px; accent-color: var(--accent-blue, #3b82f6);">
-                                    <span>🟠 Dry Volume</span>
-                                </div>
+                    <div class="ipo-stat-card glass-panel" data-phase="STABLE">
+                        <span class="stat-label">
+                            <span class="header-indicator-dot vwap" style="width:6px; height:6px;"></span>
+                            STABLE Phase
+                        </span>
+                        <span id="ipo-stat-stable" class="stat-value">0</span>
+                    </div>
+                    <div class="ipo-stat-card glass-panel" data-phase="FADING">
+                        <span class="stat-label">
+                            <span class="header-indicator-dot rvol" style="width:6px; height:6px;"></span>
+                            FADING Phase
+                        </span>
+                        <span id="ipo-stat-fading" class="stat-value">0</span>
+                    </div>
+                    <div class="ipo-stat-card glass-panel" data-phase="BROKEN">
+                        <span class="stat-label">
+                            <span class="header-indicator-dot focus" style="width:6px; height:6px; background:#6b7280; box-shadow:none;"></span>
+                            BROKEN Phase
+                        </span>
+                        <span id="ipo-stat-broken" class="stat-value">0</span>
+                    </div>
+                </div>
+
+                <!-- Filters Panel -->
+                <div class="ipo-filters-bar">
+                    <div class="ipo-filters-group">
+                        <!-- Exchange Filter -->
+                        <div class="ipo-filter-item">
+                            <span class="ipo-filter-label">Exchange:</span>
+                            <div class="ipo-btn-group" id="ipo-exchange-filters">
+                                <button class="filter-chip active" data-val="all">All</button>
+                                <button class="filter-chip" data-val="NSE">NSE</button>
+                                <button class="filter-chip" data-val="BSE">BSE</button>
                             </div>
-                            <input type="hidden" id="filter-ipo-volume-alert" value="all">
+                        </div>
+                        
+                        <!-- Age Filter -->
+                        <div class="ipo-filter-item">
+                            <span class="ipo-filter-label">Listing Age:</span>
+                            <div class="ipo-btn-group" id="ipo-age-filters">
+                                <button class="filter-chip active" data-val="all">All</button>
+                                <button class="filter-chip" data-val="1m">1 Month</button>
+                                <button class="filter-chip" data-val="3m">3 Months</button>
+                                <button class="filter-chip" data-val="6m">6 Months</button>
+                                <button class="filter-chip" data-val="1y">1 Year</button>
+                                <button class="filter-chip" data-val="18m">18 Months</button>
+                            </div>
+                        </div>
+                        
+                        <!-- Volume Filter -->
+                        <div class="ipo-filter-item">
+                            <span class="ipo-filter-label">Volume Alert:</span>
+                            <div class="custom-select-wrapper" id="ipo-volume-select-wrapper">
+                                <button class="ipo-volume-select" id="btn-ipo-volume-filter" title="Filter by Volume Alert Status">
+                                    <span id="selected-ipo-volume-filter-label">All Volume</span>
+                                    <i data-lucide="chevron-down" class="select-arrow" style="width: 12px; height: 12px;"></i>
+                                </button>
+                                <div class="ipo-volume-dropdown hidden" id="ipo-volume-filter-dropdown">
+                                    <div class="select-dropdown-item" data-value="ppv">
+                                        <input type="checkbox" style="cursor: pointer; pointer-events: none; width: 14px; height: 14px; accent-color: var(--accent-blue, #3b82f6);">
+                                        <span>🔵 Pocket Pivot</span>
+                                    </div>
+                                    <div class="select-dropdown-item" data-value="vol-surge">
+                                        <input type="checkbox" style="cursor: pointer; pointer-events: none; width: 14px; height: 14px; accent-color: var(--accent-blue, #3b82f6);">
+                                        <span>🟢 Volume Surge</span>
+                                    </div>
+                                    <div class="select-dropdown-item" data-value="dry-vol">
+                                        <input type="checkbox" style="cursor: pointer; pointer-events: none; width: 14px; height: 14px; accent-color: var(--accent-blue, #3b82f6);">
+                                        <span>🟠 Dry Volume</span>
+                                    </div>
+                                </div>
+                                <input type="hidden" id="filter-ipo-volume-alert" value="all">
+                            </div>
                         </div>
                     </div>
+                    
+                    <!-- Display metrics info -->
+                    <div style="font-size: 0.75rem; color: var(--color-text-secondary); display: flex; align-items: center; gap: 0.25rem;">
+                        <span style="width: 5px; height: 5px; background: var(--color-success, #10b981); border-radius: 50%;"></span>
+                        <span id="ipo-cache-info">Metrics cache updated</span>
+                    </div>
                 </div>
-                
-                <!-- Display metrics info -->
-                <div style="font-size: 0.75rem; color: var(--color-text-secondary); display: flex; align-items: center; gap: 0.25rem;">
-                    <span style="width: 5px; height: 5px; background: var(--color-success, #10b981); border-radius: 50%;"></span>
-                    <span id="ipo-cache-info">Metrics cache updated</span>
-                </div>
-            </div>
  
-            <!-- Table Grid -->
-            <div class="table-container" id="ipo-table-container">
-                <table class="screener-table" id="ipo-table">
-                    <thead>
-                        <tr>
-                            <th class="sortable-header" data-sort="ticker" style="cursor: pointer; min-width: 175px; width: 175px;">Ticker <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="company_name" style="cursor: pointer;">Company Name <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="listing_date" style="cursor: pointer;">Listing Date <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="days_since_listing" style="cursor: pointer;">Age (Days) <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="issue_price" style="cursor: pointer;">Issue Price <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="current_price" style="cursor: pointer;">Current Price <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="change_pct" style="cursor: pointer;">Chg % <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="day_range_pct" style="cursor: pointer;">Day's Range <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="volume" style="cursor: pointer;">Volume <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="listing_gain_pct" style="cursor: pointer;">List Gain % <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="current_vs_issue_pct" style="cursor: pointer;">Net Gain % <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="current_vs_listing_pct" style="cursor: pointer;">Post-List % <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="momentum_phase" style="cursor: pointer;">Phase <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="pattern_name" style="cursor: pointer;">Pattern <span class="sort-icon">⇅</span></th>
-                            <th class="sortable-header" data-sort="swing_score" style="cursor: pointer;">Swing <span class="sort-icon">⇅</span></th>
-                        </tr>
-                    </thead>
-                    <tbody id="ipo-table-body">
-                        <tr>
-                            <td colspan="15" class="table-loading-state" style="padding: 3rem; text-align: center; color: var(--color-text-secondary);">
-                                <div class="loading-pulse-container" style="display: flex; justify-content: center; gap: 8px; margin-bottom: 12px;">
-                                    <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out;"></div>
-                                    <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out 0.2s;"></div>
-                                    <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out 0.4s;"></div>
-                                </div>
-                                <p>Loading IPO momentum list...</p>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                <!-- Table Grid -->
+                <div class="table-container" id="ipo-table-container">
+                    <table class="screener-table" id="ipo-table">
+                        <thead>
+                            <tr>
+                                <th class="sortable-header" data-sort="ticker" style="cursor: pointer; min-width: 175px; width: 175px;">Ticker <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="company_name" style="cursor: pointer;">Company Name <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="listing_date" style="cursor: pointer;">Listing Date <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="days_since_listing" style="cursor: pointer;">Age (Days) <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="issue_price" style="cursor: pointer;">Issue Price <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="current_price" style="cursor: pointer;">Current Price <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="change_pct" style="cursor: pointer;">Chg % <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="day_range_pct" style="cursor: pointer;">Day's Range <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="volume" style="cursor: pointer;">Volume <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="listing_gain_pct" style="cursor: pointer;">List Gain % <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="current_vs_issue_pct" style="cursor: pointer;">Net Gain % <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="current_vs_listing_pct" style="cursor: pointer;">Post-List % <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="momentum_phase" style="cursor: pointer;">Phase <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="pattern_name" style="cursor: pointer;">Pattern <span class="sort-icon">⇅</span></th>
+                                <th class="sortable-header" data-sort="swing_score" style="cursor: pointer;">Swing <span class="sort-icon">⇅</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="ipo-table-body">
+                            <tr>
+                                <td colspan="15" class="table-loading-state" style="padding: 3rem; text-align: center; color: var(--color-text-secondary);">
+                                    <div class="loading-pulse-container" style="display: flex; justify-content: center; gap: 8px; margin-bottom: 12px;">
+                                        <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out;"></div>
+                                        <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out 0.2s;"></div>
+                                        <div class="pulse-bubble" style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; animation: pulse 1.2s infinite ease-in-out 0.4s;"></div>
+                                    </div>
+                                    <p>Loading IPO momentum list...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
+
 
     <!-- Workspace View: Episodic Pivot (EP) Screener -->
     <div class="workspace-view" id="view-ep">
@@ -3271,10 +3452,11 @@
                             <span style="font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted); font-weight: 700; letter-spacing: 0.05em; display: flex; align-items: center; gap: 0.3rem;">
                                 🔮 Interactive AI Forecast
                             </span>
-                            <div class="kronos-pred-len-toggle" style="display: flex; gap: 0.25rem;">
-                                <button class="kronos-len-btn" data-len="3" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 3px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); color: #ccc; cursor: pointer;">3D</button>
-                                <button class="kronos-len-btn active" data-len="5" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 3px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); color: #ccc; cursor: pointer;">5D</button>
-                                <button class="kronos-len-btn" data-len="10" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 3px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); color: #ccc; cursor: pointer;">10D</button>
+                            <div class="kronos-pred-len-toggle segmented-control-wrap" style="display: flex;">
+                                <div class="segmented-slider-thumb"></div>
+                                <button class="kronos-len-btn seg-btn" data-len="3">3D</button>
+                                <button class="kronos-len-btn seg-btn active" data-len="5">5D</button>
+                                <button class="kronos-len-btn seg-btn" data-len="10">10D</button>
                             </div>
                             <span id="kronos-confidence-badge" class="badge" style="font-size: 0.7rem; padding: 2px 6px; border-radius: 4px;">-</span>
                         </div>
@@ -4377,5 +4559,6 @@
     </script>
     <script src="/static/js/fear_greed_gauge.js"></script>
     <script src="/static/js/multiyear_breakout.js"></script>
+    <script src="{{ url_for('static', filename='js/opensourceui-interactions.js') }}?v=1.0.0"></script>
 </body>
 </html>

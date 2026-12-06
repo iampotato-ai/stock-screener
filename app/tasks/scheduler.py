@@ -123,6 +123,20 @@ def init_scheduler(app: Flask):
         args=[app]
     )
 
+    # Add official NSE MCP Bhavcopy delivery sync job - runs daily at 18:30 IST
+    if app.config.get('ENABLE_NSE_MCP', True):
+        scheduler.add_job(
+            func=sync_nse_bhavcopy_task,
+            trigger='cron',
+            hour=18,
+            minute=30,
+            timezone='Asia/Kolkata',
+            id='nse_mcp_bhavcopy_sync',
+            name='Daily official NSE Bhavcopy delivery sync via MCP',
+            replace_existing=True,
+            args=[app]
+        )
+
     # One-shot startup warm-up: calculate daily Momentum Confidence Scores on server start if missed
     # Fires 20 seconds after server start in background
     scheduler.add_job(
@@ -683,6 +697,29 @@ def startup_multiyear_breakout_warmup(app: Flask):
                             "Will be populated at 16:45 IST or via manual refresh.")
     except Exception as e:
         logger.error(f"Error in startup Multiyear Breakout warm-up: {e}")
+
+
+def sync_nse_bhavcopy_task(app: Flask):
+    """Background task to sync latest official NSE Bhavcopy via MCP."""
+    try:
+        with app.app_context():
+            from app.services.mcp.bhavcopy import bhavcopy_sync_service
+            logger.info("Starting background NSE Bhavcopy sync via MCP...")
+            count = bhavcopy_sync_service.sync_daily_bhavcopy()
+            logger.info(f"NSE Bhavcopy sync complete: {count} records updated.")
+    except Exception as e:
+        logger.error(f"Error in background NSE Bhavcopy sync: {e}")
+
+
+def sync_nse_market_breadth_task(app: Flask):
+    """Background task to poll live market breadth from NSE MCP cm-market."""
+    try:
+        with app.app_context():
+            from app.services.mcp.market import nse_market_service
+            breadth = nse_market_service.get_exchange_breadth()
+            logger.info(f"Polled NSE exchange breadth via MCP: {breadth.advances} Adv / {breadth.declines} Dec")
+    except Exception as e:
+        logger.error(f"Error in background NSE market breadth poll: {e}")
 
 
 # For direct execution (testing)

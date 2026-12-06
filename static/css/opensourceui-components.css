@@ -1,0 +1,1114 @@
+/* ==========================================================================
+   MomentumScan × OpenSourceUI Component Suite
+   Dark-Themed, Terminal-Grade UI Components adapted from opensourceui.in
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. Global Layer & Midnight Mesh Canvas
+   -------------------------------------------------------------------------- */
+.dark-midnight-mesh-canvas {
+  position: relative;
+}
+
+.dark-midnight-mesh-canvas::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(circle 600px at 10% 0%, rgba(45, 212, 191, 0.04), transparent 80%),
+    radial-gradient(circle 500px at 90% 15%, rgba(56, 189, 248, 0.035), transparent 75%),
+    radial-gradient(circle 700px at 50% 95%, rgba(52, 211, 153, 0.03), transparent 80%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+  background-size: auto, auto, auto, 28px 28px, 28px 28px;
+}
+
+/* --------------------------------------------------------------------------
+   1. Signal Notification Banner (adapted from opensourceui delivery-notification)
+   -------------------------------------------------------------------------- */
+#signal-notification-mount {
+  position: fixed;
+  top: 72px;
+  right: 24px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.signal-notification-banner {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 16px;
+  padding-right: 36px;
+  background: rgba(18, 22, 28, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  font-family: var(--font-body, 'Geist', sans-serif);
+  color: #fff;
+  transform: translateY(0);
+  opacity: 1;
+  transition: all 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.signal-notification-banner.phase-entering {
+  transform: translateY(-16px) scale(0.96);
+  opacity: 0;
+}
+
+.signal-notification-banner.phase-closing {
+  transform: translateY(-12px) scale(0.95);
+  opacity: 0;
+  transition: all 240ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.signal-banner-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(28, 105, 212, 0.15);
+  border: 1px solid rgba(28, 105, 212, 0.3);
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
+.signal-notification-banner.type-bull .signal-banner-icon-wrap {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #10b981;
+}
+
+.signal-notification-banner.type-alert .signal-banner-icon-wrap {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+}
+
+.signal-notification-banner.type-ep .signal-banner-icon-wrap {
+  background: rgba(124, 58, 237, 0.18);
+  border-color: rgba(124, 58, 237, 0.35);
+  color: #a855f7;
+}
+
+.signal-banner-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.signal-banner-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.signal-banner-status {
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #ffffff;
+  margin: 0;
+}
+
+.signal-banner-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.signal-banner-meta {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #cbd5e1;
+  margin: 3px 0 0 0;
+}
+
+.signal-banner-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.signal-banner-id {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.signal-banner-action-btn {
+  background: none;
+  border: none;
+  color: #38bdf8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: all 150ms ease;
+}
+
+.signal-banner-action-btn:hover {
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+}
+
+.signal-banner-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.signal-banner-close-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}
+
+/* --------------------------------------------------------------------------
+   2. Toast Notification System (adapted from opensourceui toast-notification)
+   -------------------------------------------------------------------------- */
+#toast-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.ms-toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 280px;
+  max-width: 420px;
+  padding: 10px 16px;
+  background: rgba(26, 26, 26, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px);
+  color: #f1f5f9;
+  font-family: var(--font-body, 'Geist', sans-serif);
+  font-size: 13px;
+  line-height: 1.4;
+  transform: translateY(0);
+  opacity: 1;
+  transition: all 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ms-toast.entering {
+  transform: translateY(18px) scale(0.94);
+  opacity: 0;
+}
+
+.ms-toast.exiting {
+  transform: translateY(12px) scale(0.96);
+  opacity: 0;
+  transition: all 200ms ease;
+}
+
+.ms-toast-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  flex-shrink: 0;
+}
+
+.ms-toast.type-error .ms-toast-icon {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+.ms-toast.type-info .ms-toast-icon {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+}
+
+.ms-toast-msg {
+  flex: 1;
+  font-weight: 500;
+}
+
+.ms-toast-undo {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #38bdf8;
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.ms-toast-undo:hover {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+/* --------------------------------------------------------------------------
+   3. Global Spotlight Bar / ⌘K Command Palette (adapted from opensourceui spotlight-bar)
+   -------------------------------------------------------------------------- */
+.spotlight-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+  opacity: 1;
+  transition: opacity 200ms ease;
+}
+
+.spotlight-overlay.closing {
+  opacity: 0;
+}
+
+.spotlight-dialog {
+  width: 580px;
+  max-width: 90vw;
+  background: #12161b;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  transform: translateY(0) scale(1);
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.spotlight-overlay.closing .spotlight-dialog {
+  transform: translateY(-10px) scale(0.98);
+}
+
+.spotlight-search-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.spotlight-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: var(--font-body, 'Geist', sans-serif);
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.spotlight-input::placeholder {
+  color: #64748b;
+}
+
+.spotlight-kbd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.spotlight-results-list {
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 8px;
+  margin: 0;
+  list-style: none;
+}
+
+.spotlight-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: #cbd5e1;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.spotlight-item:hover,
+.spotlight-item.active {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.spotlight-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.spotlight-item-icon {
+  color: #64748b;
+  display: flex;
+  align-items: center;
+}
+
+.spotlight-item.active .spotlight-item-icon {
+  color: #38bdf8;
+}
+
+.spotlight-item-title {
+  font-weight: 500;
+}
+
+.spotlight-item-sub {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-left: 6px;
+}
+
+.spotlight-item-shortcut {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  color: #64748b;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.spotlight-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  background: rgba(0, 0, 0, 0.3);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* --------------------------------------------------------------------------
+   4. Segmented Toggle Control (adapted from opensourceui segmented-toggle-button)
+   -------------------------------------------------------------------------- */
+.segmented-control-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.segmented-control-wrap .seg-btn {
+  position: relative;
+  z-index: 2;
+  background: none;
+  border: none;
+  padding: 5px 14px;
+  border-radius: 9px;
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: color 180ms ease;
+  white-space: nowrap;
+}
+
+.segmented-control-wrap .seg-btn:hover {
+  color: #f1f5f9;
+}
+
+.segmented-control-wrap .seg-btn.active {
+  color: #ffffff;
+}
+
+.segmented-slider-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  z-index: 1;
+  background: rgba(28, 105, 212, 0.9);
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgba(28, 105, 212, 0.4);
+  transition: all 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   5. Tactile 3D Buttons (adapted from opensourceui 3d-button)
+   -------------------------------------------------------------------------- */
+.btn-tactile-3d {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 18px;
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #ffffff;
+  background: #1c69d4;
+  border: none;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #124996, 0 6px 16px rgba(28, 105, 212, 0.35);
+  cursor: pointer;
+  transition: all 120ms ease;
+  transform: translateY(0);
+}
+
+.btn-tactile-3d:hover {
+  background: #2574e2;
+  box-shadow: 0 4px 0 #124996, 0 8px 20px rgba(28, 105, 212, 0.45);
+}
+
+.btn-tactile-3d:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 #124996, 0 2px 8px rgba(28, 105, 212, 0.25);
+}
+
+/* Soft / Muted 3D variant */
+.btn-tactile-3d.variant-surface {
+  background: #262626;
+  color: #f1f5f9;
+  box-shadow: 0 3px 0 #151515, 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.btn-tactile-3d.variant-surface:hover {
+  background: #333333;
+  box-shadow: 0 3px 0 #151515, 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+
+.btn-tactile-3d.variant-surface:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 #151515;
+}
+
+/* --------------------------------------------------------------------------
+   6. Prism Depth Button (adapted from opensourceui prism-depth-button)
+   -------------------------------------------------------------------------- */
+.btn-prism-depth {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5px;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  background: radial-gradient(circle 90px at 85% -10%, #ffffff, #181b1b);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.btn-prism-depth:hover {
+  transform: scale(1.02);
+  box-shadow: 0 0 24px rgba(63, 233, 255, 0.25);
+}
+
+.btn-prism-depth:active {
+  transform: scale(0.98);
+}
+
+.prism-edge-flare {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 60px;
+  height: 100%;
+  border-radius: 14px;
+  pointer-events: none;
+  background: radial-gradient(circle 50px at 0% 100%, #3fe9ff, #0000ff80, transparent);
+  box-shadow: -8px 8px 24px rgba(0, 81, 255, 0.25);
+}
+
+.prism-core {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 12.5px;
+  background: radial-gradient(circle 80px at 80% -50%, #444444, #121516);
+  color: #ffffff;
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.prism-core-veil {
+  position: absolute;
+  inset: 0;
+  border-radius: 12.5px;
+  pointer-events: none;
+  background: radial-gradient(circle 60px at 0% 100%, rgba(0, 225, 255, 0.15), transparent);
+}
+
+/* --------------------------------------------------------------------------
+   7. Download with States Button (adapted from opensourceui download-button)
+   -------------------------------------------------------------------------- */
+.btn-download-state {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 16px;
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+  background: #1e242c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 #0d1013, 0 4px 12px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: all 180ms ease;
+}
+
+.btn-download-state:hover {
+  background: #252d37;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.btn-download-state.state-loading {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 #0d1013;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.btn-download-state.state-done {
+  background: #059669;
+  border-color: #10b981;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #047857, 0 6px 18px rgba(16, 185, 129, 0.35);
+}
+
+.btn-download-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #38bdf8;
+  border-radius: 50%;
+  animation: download-spin 0.7s linear infinite;
+}
+
+@keyframes download-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* --------------------------------------------------------------------------
+   8. Copy to Clipboard Button (adapted from opensourceui copy-button)
+   -------------------------------------------------------------------------- */
+.btn-copy-clipboard {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11.5px;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.btn-copy-clipboard:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.btn-copy-clipboard.copied {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #34d399;
+}
+
+/* --------------------------------------------------------------------------
+   9. Slide to Confirm Button (adapted from opensourceui slide-to-confirm-button)
+   -------------------------------------------------------------------------- */
+.slide-confirm-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 240px;
+  height: 44px;
+  background: #14181f;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 22px;
+  padding: 4px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.slide-confirm-label {
+  width: 100%;
+  text-align: center;
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.slide-confirm-knob {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #1c69d4;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transition: background 180ms ease;
+}
+
+.slide-confirm-knob:active {
+  cursor: grabbing;
+}
+
+.slide-confirm-track.confirmed {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: #10b981;
+}
+
+.slide-confirm-track.confirmed .slide-confirm-knob {
+  background: #10b981;
+}
+
+/* --------------------------------------------------------------------------
+   10. Live Scanner Terminal Log Card (adapted from opensourceui terminal-log)
+   -------------------------------------------------------------------------- */
+.terminal-log-card {
+  background: #0d1117;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  overflow: hidden;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
+.terminal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: #161b22;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.terminal-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.terminal-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.terminal-dot.dot-red { background: #ff5f56; }
+.terminal-dot.dot-yellow { background: #ffbd2e; }
+.terminal-dot.dot-green { background: #27c93f; }
+
+.terminal-title {
+  font-size: 11px;
+  color: #8b949e;
+  font-weight: 500;
+}
+
+.terminal-body {
+  padding: 12px 14px;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.terminal-log-line {
+  display: flex;
+  gap: 8px;
+  color: #c9d1d9;
+}
+
+.terminal-timestamp {
+  color: #6e7681;
+}
+
+.terminal-log-line.log-info { color: #58a6ff; }
+.terminal-log-line.log-success { color: #3fb950; }
+.terminal-log-line.log-warn { color: #d29922; }
+.terminal-log-line.log-signal { color: #bc8cff; font-weight: 600; }
+
+.terminal-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  background: #58a6ff;
+  animation: terminal-blink 1s infinite;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+@keyframes terminal-blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* --------------------------------------------------------------------------
+   11. Progress Ring Card (adapted from opensourceui progress-ring)
+   -------------------------------------------------------------------------- */
+.progress-ring-wrap {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px;
+  background: #14181f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+}
+
+.progress-ring-svg {
+  transform: rotate(-90deg);
+}
+
+.progress-ring-bg {
+  stroke: rgba(255, 255, 255, 0.08);
+}
+
+.progress-ring-fill {
+  stroke: #10b981;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s ease;
+}
+
+.progress-ring-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.progress-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.progress-stage-row.done {
+  color: #34d399;
+}
+
+.progress-stage-row.active {
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   12. Header Search Bar & Action Buttons (SpotlightBar & OpenSourceUI integration)
+   -------------------------------------------------------------------------- */
+.spotlight-header-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 180ms ease;
+  user-select: none;
+  min-width: 210px;
+}
+
+.spotlight-header-search:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #f1f5f9;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.12);
+}
+
+.spotlight-header-search .search-text {
+  flex: 1;
+  font-weight: 500;
+}
+
+.spotlight-header-search .kbd-pill {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.header-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 160ms ease;
+  position: relative;
+}
+
+.header-action-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.header-action-btn.btn-bell {
+  color: #fbbf24;
+}
+
+.header-action-btn.btn-bell:hover {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.35);
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.2);
+}
+
+.header-action-btn .btn-badge-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+}
+
+/* Collapsed trigger pill for delivery notification (OpenSourceUI exact pattern) */
+.signal-pill-trigger {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: rgba(18, 22, 28, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 12px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #38bdf8;
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 12px rgba(56, 189, 248, 0.15);
+  transition: all 180ms ease;
+  animation: signal-pill-pulse 3s ease-in-out infinite;
+}
+
+@keyframes signal-pill-pulse {
+  0%, 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 8px rgba(56, 189, 248, 0.12); }
+  50% { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 16px rgba(56, 189, 248, 0.28); }
+}
+
+.signal-pill-trigger:hover {
+  background: rgba(28, 105, 212, 0.2);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   13. In-Page Dashboard Signal Hero Card (Delivery Notification pattern)
+   -------------------------------------------------------------------------- */
+.dashboard-signal-hero-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, rgba(18, 22, 28, 0.95) 0%, rgba(13, 17, 23, 0.9) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--font-body, 'Geist', sans-serif);
+  animation: hero-glow 4s ease-in-out infinite alternate;
+}
+
+@keyframes hero-glow {
+  0% { border-color: rgba(56, 189, 248, 0.18); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4); }
+  100% { border-color: rgba(56, 189, 248, 0.35); box-shadow: 0 8px 32px rgba(56, 189, 248, 0.1); }
+}
+
+.dsh-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+}
+
+.dsh-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #10b981;
+  flex-shrink: 0;
+}
+
+.dsh-content {
+  flex: 1;
+}
+
+.dsh-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dsh-title {
+  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.2px;
+}
+
+.dsh-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.dsh-timestamp {
+  font-size: 11px;
+  color: #64748b;
+  margin-left: auto;
+}
+
+.dsh-desc {
+  font-size: 12.5px;
+  color: #cbd5e1;
+  margin: 3px 0 0 0;
+  line-height: 1.4;
+}
+
+.dsh-desc strong {
+  color: #ffffff;
+}
+
+.dsh-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dsh-candidate-pill {
+  transition: all 0.18s ease;
+}
+
+.dsh-candidate-pill:hover {
+  background: rgba(56, 189, 248, 0.18) !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+@keyframes row-flash {
+  0% { background-color: rgba(56, 189, 248, 0.35); }
+  100% { background-color: transparent; }
+}
+
+.table-row-highlight-flash {
+  animation: row-flash 2.5s ease-out;
+}
+

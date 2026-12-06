@@ -291,8 +291,19 @@ class IpoMetricsCache(BaseModel):
     is_green_bar = db.Column(db.Integer, default=0)
     is_orange_bar = db.Column(db.Integer, default=0)
     cached_at = db.Column(db.DateTime, nullable=False)
+    # IPO Base detection fields
+    base_age_weeks = db.Column(db.Integer, nullable=True)
+    base_depth_pct = db.Column(db.Float, nullable=True)
+    pivot_price = db.Column(db.Float, nullable=True)
+    price_vs_pivot_pct = db.Column(db.Float, nullable=True)
+    ipo_rs_rating = db.Column(db.Integer, nullable=True)
+    ipo_stage = db.Column(db.String(20), nullable=True)
+    price_vs_50ma_pct = db.Column(db.Float, nullable=True)
 
-    __table_args__ = (db.Index('idx_ipo_metrics_phase', 'momentum_phase'),)
+    __table_args__ = (
+        db.Index('idx_ipo_metrics_phase', 'momentum_phase'),
+        db.Index('idx_ipo_metrics_stage', 'ipo_stage'),
+    )
 
 
 class DailyBar(BaseModel):

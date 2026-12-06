@@ -88,6 +88,12 @@ def flask_app(monkeypatch, temp_db_path):
     yield app
 
 
+@pytest.fixture
+def client(flask_app):
+    """Flask test client fixture."""
+    return flask_app.test_client()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def cleanup_global_temp_db():
     yield

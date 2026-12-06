@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MomentumScan — Charts</title>
+    <meta name="description" content="Professional stock charting platform for NSE with interactive WebGL2 candlestick charts, 67+ drawing tools, native technical indicators, and live telemetry powered by Vela.">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_icon.png') }}">
+
+    <!-- Typography (Cabinet Grotesk, Geist, IBM Plex Mono) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://api.fontshare.com">
+    <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@400,500,700,800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link href="https://cdn.jsdelivr.net/fontsource/fonts/geist:vf@latest/latin-wght-normal.woff2" rel="preload" as="font" type="font/woff2" crossorigin>
+    <style>
+      @font-face {
+        font-family: 'Geist';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url('https://cdn.jsdelivr.net/fontsource/fonts/geist:vf@latest/latin-wght-normal.woff2') format('woff2-variations');
+      }
+    </style>
+
+    <!-- Design Tokens & Chart Styling -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-tokens.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chart.css') }}">
+
+    <!-- Vela™ WebGL2 Financial Charting Engine (Local vendor with CDN fallback) -->
+    <script src="{{ url_for('static', filename='vendor/vela.global.min.js') }}"></script>
+    <script>
+      if (!window.Vela) {
+        document.write('<script src="https://unpkg.com/@luxalgo/vela/dist/vela.global.min.js"><\/script>');
+      }
+    </script>
+</head>
+<body class="chart-page">
+
+    <!-- ═══ TOP CONTROL & TELEMETRY HEADER ═══ -->
+    <header class="chart-header" id="chart-header">
+        <!-- Left: Navigation, Brand, Symbol Search & Watchlist -->
+        <div class="chart-header__left">
+            <a href="/dashboard" class="chart-nav-btn" title="Back to Dashboard">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="10 2 4 8 10 14"/>
+                </svg>
+                <span>Dashboard</span>
+            </a>
+
+            <div class="chart-brand">
+                <span class="chart-brand__name">MomentumScan</span>
+                <span class="chart-brand__badge">VELA</span>
+            </div>
+
+            <!-- Symbol Search Autocomplete -->
+            <div class="symbol-search" id="symbol-search-wrapper">
+                <div class="symbol-search__input-wrap">
+                    <svg class="symbol-search__icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="text" id="symbol-search-input" class="symbol-search__input" placeholder="Search NSE..." autocomplete="off" spellcheck="false" />
+                    <kbd class="symbol-search__kbd" title="Press / to search">/</kbd>
+                </div>
+                <div class="symbol-search__dropdown" id="symbol-search-dropdown" style="display: none;"></div>
+            </div>
+
+            <!-- Quick Watchlist Pills (Top 5 liquid stocks) -->
+            <div class="watchlist-pills" id="watchlist-pills">
+                <button class="pill-btn is-active" data-symbol="RELIANCE">RELIANCE</button>
+                <button class="pill-btn" data-symbol="TCS">TCS</button>
+                <button class="pill-btn" data-symbol="INFY">INFY</button>
+                <button class="pill-btn" data-symbol="HDFCBANK">HDFCBANK</button>
+                <button class="pill-btn" data-symbol="TATAMOTORS">TATAMOTORS</button>
+            </div>
+        </div>
+
+        <!-- Center: Live Telemetry & Quote Card -->
+        <div class="chart-header__center" id="active-symbol-stats">
+            <div class="symbol-meta">
+                <span class="symbol-meta__ticker" id="header-symbol-ticker">RELIANCE</span>
+                <span class="symbol-meta__name" id="header-symbol-name">Reliance Industries</span>
+                <span class="symbol-meta__exchange">NSE</span>
+            </div>
+            <div class="symbol-price-box">
+                <span class="symbol-price" id="header-price">₹--.--</span>
+                <span class="symbol-change-badge" id="header-change">--%</span>
+            </div>
+            <div class="symbol-quick-metrics">
+                <span class="metric-item"><span class="metric-label">O:</span> <span class="metric-val" id="header-open">--</span></span>
+                <span class="metric-item"><span class="metric-label">H:</span> <span class="metric-val" id="header-high">--</span></span>
+                <span class="metric-item"><span class="metric-label">L:</span> <span class="metric-val" id="header-low">--</span></span>
+                <span class="metric-item"><span class="metric-label">Vol:</span> <span class="metric-val" id="header-vol">--</span></span>
+                <span class="metric-item" title="Official NSE Bhavcopy Delivery % & Institutional Accumulation Score"><span class="metric-label" style="color:#10b981;">Deliv:</span> <span class="metric-val" id="header-deliv" style="color:#34d399;font-weight:700;">--%</span></span>
+            </div>
+        </div>
+
+        <!-- Right: Timeframe, Indicators, Chart Utilities -->
+        <div class="chart-header__right">
+            <!-- Timeframe Selector -->
+            <div class="control-group timeframe-group" id="timeframe-buttons">
+                <button class="btn-group-item is-active" data-tf="1D">1D</button>
+                <button class="btn-group-item" data-tf="1W">1W</button>
+                <button class="btn-group-item" data-tf="1M">1M</button>
+            </div>
+
+            <!-- Indicators Dropdown -->
+            <div class="indicators-menu-wrapper" id="indicators-menu-wrapper">
+                <button class="action-btn indicators-toggle-btn" id="indicators-toggle-btn" title="Toggle technical indicators">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                    <span>Indicators</span>
+                    <span class="active-indicators-count" id="active-indicators-count" style="display:none;">0</span>
+                    <svg class="chevron-icon" width="8" height="8" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1L5 5L9 1"/></svg>
+                </button>
+                <div class="indicators-dropdown" id="indicators-dropdown" style="display: none;">
+                    <div class="indicators-dropdown__header">
+                        <span>Native Vela™ Indicators</span>
+                    </div>
+                    <div class="indicators-dropdown__list">
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="moving-average" />
+                            <span class="indicator-marker" style="background:#f59e0b;"></span>
+                            <span class="indicator-name">Moving Average (SMA)</span>
+                        </label>
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="bollinger-bands" />
+                            <span class="indicator-marker" style="background:#10b981;"></span>
+                            <span class="indicator-name">Bollinger Bands</span>
+                        </label>
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="supertrend" />
+                            <span class="indicator-marker" style="background:#06b6d4;"></span>
+                            <span class="indicator-name">SuperTrend</span>
+                        </label>
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="vwap" />
+                            <span class="indicator-marker" style="background:#3b82f6;"></span>
+                            <span class="indicator-name">VWAP</span>
+                        </label>
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="rsi" />
+                            <span class="indicator-marker" style="background:#a855f7;"></span>
+                            <span class="indicator-name">RSI Oscillator</span>
+                        </label>
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="macd" />
+                            <span class="indicator-marker" style="background:#ec4899;"></span>
+                            <span class="indicator-name">MACD</span>
+                        </label>
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="stochastic" />
+                            <span class="indicator-marker" style="background:#eab308;"></span>
+                            <span class="indicator-name">Stochastic Oscillator</span>
+                        </label>
+                        <label class="indicator-item">
+                            <input type="checkbox" data-indicator="vpvr" />
+                            <span class="indicator-marker" style="background:#6366f1;"></span>
+                            <span class="indicator-name">Volume Profile (VPVR)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Utilities: Reset Zoom, Screenshot, Fullscreen -->
+            <div class="control-group utilities-group">
+                <button class="action-btn icon-only" id="btn-fit-view" title="Reset Chart Zoom / Fit Content">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <polyline points="9 21 3 21 3 15"></polyline>
+                        <line x1="21" y1="3" x2="14" y2="10"></line>
+                        <line x1="3" y1="21" x2="10" y2="14"></line>
+                    </svg>
+                </button>
+                <button class="action-btn icon-only" id="btn-screenshot" title="Export High-Res Snapshot (PNG)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                        <circle cx="12" cy="13" r="4"></circle>
+                    </svg>
+                </button>
+                <button class="action-btn icon-only" id="btn-fullscreen" title="Toggle Fullscreen">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ═══ VELA WEBGL2 CHART CANVAS ═══ -->
+    <main id="chart-app" class="chart-app-container"></main>
+
+    <!-- ═══ SCRIPTS ═══ -->
+    <script src="{{ url_for('static', filename='js/vela-nse-provider.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/chart.js') }}"></script>
+</body>
+</html>

@@ -482,6 +482,22 @@ def _create_tables(conn):
     except sqlite3.OperationalError:
         pass
 
+    # IPO Base detection columns
+    for col_def in [
+        "base_age_weeks INTEGER",
+        "base_depth_pct REAL",
+        "pivot_price REAL",
+        "price_vs_pivot_pct REAL",
+        "ipo_rs_rating INTEGER",
+        "ipo_stage TEXT",
+        "price_vs_50ma_pct REAL",
+    ]:
+        try:
+            c.execute(f"ALTER TABLE ipo_metrics_cache ADD COLUMN {col_def}")
+        except sqlite3.OperationalError:
+            pass
+    c.execute('CREATE INDEX IF NOT EXISTS idx_ipo_metrics_stage ON ipo_metrics_cache(ipo_stage)')
+
     # ---------- Episodic Pivot (EP) Tables ----------
     c.execute('''
         CREATE TABLE IF NOT EXISTS daily_bars (
@@ -534,6 +550,21 @@ def _create_tables(conn):
             UNIQUE (symbol, exchange, quarter)
         )
     ''')
+
+    # Screener.in fundamental enrichment columns (safe migration)
+    for col_def in [
+        "promoter_holding_pct REAL",
+        "promoter_pledged_pct REAL",
+        "operating_cash_flow REAL",
+        "operating_margin REAL",
+        "roce REAL",
+        "roe REAL",
+        "debt_to_equity REAL",
+    ]:
+        try:
+            c.execute(f"ALTER TABLE fundamentals ADD COLUMN {col_def}")
+        except sqlite3.OperationalError:
+            pass
 
     c.execute('''
         CREATE TABLE IF NOT EXISTS corporate_events (

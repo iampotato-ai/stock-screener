@@ -2,7 +2,7 @@
 Market breadth service for managing breadth data and calculations.
 """
 import statistics
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from app.models import BreadthHistory
 from app import db
@@ -29,7 +29,7 @@ class MarketBreadthService:
             regime_label, regime_corr = correlation_regime_service.compute_regime_from_db()
             _cached_regime['label'] = regime_label
             _cached_regime['score'] = regime_corr
-            _cached_regime['updated_at'] = datetime.utcnow().isoformat()
+            _cached_regime['updated_at'] = datetime.now(timezone.utc).isoformat()
         except Exception as regime_err:
             import logging
             logging.getLogger(__name__).warning(
@@ -90,6 +90,21 @@ class MarketBreadthService:
         snapshot['correlation_regime'] = _cached_regime.get('label', 'NORMAL')
         snapshot['correlation_regime_score'] = _cached_regime.get('score', 0.0)
         return snapshot
+
+    def get_official_exchange_breadth(self) -> Dict[str, Any]:
+        """Fetch official NSE exchange-wide breadth telemetry via MCP."""
+        try:
+            from app.services.mcp.market import nse_market_service
+            breadth = nse_market_service.get_exchange_breadth()
+            leaders = nse_market_service.get_52week_leaders()
+            sectors = nse_market_service.get_sector_performance()
+            return {
+                "breadth": breadth.to_dict(),
+                "leaders": leaders,
+                "sectors": sectors
+            }
+        except Exception as e:
+            return {"error": str(e)}
 
     def calculate_sector_scores(self, universe_stocks: List[Dict[str, Any]]) -> tuple:
         """

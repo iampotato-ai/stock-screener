@@ -99,6 +99,11 @@ class Config:
     # only when the scoring pipeline is connected to live stock data.
     ENABLE_MOMENTUM_SCORE_CALCULATION = os.environ.get('ENABLE_MOMENTUM_SCORE_CALCULATION', 'False').lower() == 'true'
 
+    # Screener.in fundamental data integration
+    ENABLE_SCREENER_IN = os.environ.get('ENABLE_SCREENER_IN', 'True').lower() == 'true'
+    SCREENER_IN_CACHE_TTL = int(os.environ.get('SCREENER_IN_CACHE_TTL', '21600'))  # 6 hours
+    SCREENER_IN_TIMEOUT = float(os.environ.get('SCREENER_IN_TIMEOUT', '3.0'))  # seconds
+
     # Bull Snort Configuration defaults
     BULL_SNORT_VOL_AVG_PERIOD = int(os.environ.get('BULL_SNORT_VOL_AVG_PERIOD', '20'))
     BULL_SNORT_VOL_SURGE_MIN = float(os.environ.get('BULL_SNORT_VOL_SURGE_MIN', '3.0'))
@@ -161,6 +166,7 @@ class TestingConfig(Config):
     DATABASE = os.environ.get('DATABASE') or ':memory:'
     ENABLE_BACKGROUND_TASKS = False
     ENABLE_MOMENTUM_SCORE_CALCULATION = False
+    ENABLE_SCREENER_IN = False
     EP_STALENESS_DAYS = 9999
 
 
@@ -171,6 +177,7 @@ class PytestConfig(Config):
     DATABASE = ':memory:'
     ENABLE_BACKGROUND_TASKS = False
     ENABLE_MOMENTUM_SCORE_CALCULATION = False
+    ENABLE_SCREENER_IN = False
     EP_STALENESS_DAYS = 9999
 
 

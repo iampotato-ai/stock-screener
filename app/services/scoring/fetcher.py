@@ -33,7 +33,12 @@ _YAHOO_CACHE_TTL = 6 * 3600  # 6 hours
 class StockDataFetcher:
     """
     Fetches stock data from multiple sources to populate StockDataSchema.
-    Uses layered approach: TradingView (technical/basic) -> Yahoo Finance (fundamentals/OHLCV) -> DB fallback -> Defaults.
+    Uses layered approach:
+      Layer 1: TradingView (technical/basic)
+      Layer 1.5: Local SQLite DB (cached fundamentals/daily bars)
+      Layer 2: Screener.in (fundamentals: growth, cash flow, shareholding)
+      Layer 3: Yahoo Finance (fundamentals/OHLCV fallback)
+      Layer 4: Defaults
     """
 
     def __init__(self):
@@ -43,6 +48,28 @@ class StockDataFetcher:
         self.yahoo_chart_base = "https://query1.finance.yahoo.com/v8/finance/chart"
         self.request_timeout = 10
         self.rate_limit_delay = 0.02  # Reduced to 20ms for faster throughput
+
+        # Screener.in client for fundamental data (cash flow, shareholding, growth)
+        self._screener_client = None
+        self._screener_enabled = False
+        try:
+            from flask import current_app
+            if current_app and current_app.config.get('ENABLE_SCREENER_IN', True):
+                from app.services.screener_in_client import ScreenerInClient
+                timeout = current_app.config.get('SCREENER_IN_TIMEOUT', 3.0)
+                cache_ttl = current_app.config.get('SCREENER_IN_CACHE_TTL', 21600)
+                self._screener_client = ScreenerInClient(
+                    timeout=timeout, cache_ttl=cache_ttl
+                )
+                self._screener_enabled = True
+        except (RuntimeError, ImportError):
+            # No Flask context or module not available — try default init
+            try:
+                from app.services.screener_in_client import ScreenerInClient
+                self._screener_client = ScreenerInClient()
+                self._screener_enabled = True
+            except ImportError:
+                pass
 
     def fetch_stock_data(self, symbol: str, exchange: str = 'NSE',
                          isolated_tv_data: Optional[Dict[str, Any]] = None,
@@ -141,13 +168,50 @@ class StockDataFetcher:
             except Exception as db_e:
                 logger.warning(f"Failed to query local database fallback for {symbol}: {db_e}")
 
-            # Layer 2: Yahoo Finance fundamentals (fallback if local fundamentals missing and not bypassed)
-            if not has_local_fundamentals and not bypass_yahoo:
+            # Layer 2: Screener.in fundamentals (cash flow, shareholding, growth)
+            # Fills in fields that TradingView and local DB don't provide:
+            # operating_cash_flow, promoter_holding_pct, promoter_pledged_pct,
+            # revenue_growth_yoy, profit_growth_yoy (if not already from local DB)
+            has_screener_fundamentals = False
+            if self._screener_enabled and self._screener_client:
+                try:
+                    is_testing = False
+                    try:
+                        from flask import current_app
+                        is_testing = current_app.config.get('TESTING', False)
+                    except RuntimeError:
+                        pass
+
+                    if not is_testing:
+                        screener_data = self._screener_client.fetch_company_data(symbol)
+                        if screener_data:
+                            mapped = self._screener_client.extract_for_fundamental_analyzer(screener_data)
+                            if mapped:
+                                # Only fill in fields that are still at default/zero
+                                for key, val in mapped.items():
+                                    if key in ('revenue_growth_yoy', 'profit_growth_yoy'):
+                                        # Override only if local DB didn't provide these
+                                        if not has_local_fundamentals:
+                                            result[key] = val
+                                    elif key in ('roce', 'roe', 'debt_to_equity'):
+                                        # Override only if TradingView didn't provide these
+                                        if result.get(key, 0) == 0:
+                                            result[key] = val
+                                    else:
+                                        # For new fields (cash flow, promoter data), always set
+                                        result[key] = val
+                                has_screener_fundamentals = True
+                                logger.debug(f"Enriched {symbol} with Screener.in data: {list(mapped.keys())}")
+                except Exception as e:
+                    logger.warning(f"Screener.in fetch failed for {symbol}: {e}")
+
+            # Layer 3: Yahoo Finance fundamentals (fallback if local+screener fundamentals missing and not bypassed)
+            if not has_local_fundamentals and not has_screener_fundamentals and not bypass_yahoo:
                 yahoo_fundamentals = self._fetch_yahoo_fundamentals(symbol)
                 if yahoo_fundamentals:
                     result.update(self._extract_fundamentals_from_yahoo(yahoo_fundamentals))
 
-            # Layer 2.5: NSE Bulk and Block Deals
+            # Layer 3.5: NSE Bulk and Block Deals
             try:
                 # Check if we are in testing mode to avoid network calls
                 is_testing = False
@@ -174,13 +238,13 @@ class StockDataFetcher:
             except Exception as e:
                 logger.warning(f"Error fetching bulk/block deals for {symbol}: {e}")
 
-            # Layer 3: Yahoo Finance OHLCV for technical indicators (fallback if local technical missing and not bypassed)
+            # Layer 4: Yahoo Finance OHLCV for technical indicators (fallback if local technical missing and not bypassed)
             if not has_local_technical and not bypass_yahoo:
                 yahoo_ohlcv = self._fetch_yahoo_ohlcv(symbol)
                 if yahoo_ohlcv:
                     result.update(self._extract_technical_from_ohlcv(yahoo_ohlcv))
 
-            # Layer 4: Database fallback for price (if needed)
+            # Layer 5: Database fallback for price (if needed)
             # This would be implemented if we had direct DB access for price history
 
             # Calculate golden cross (50 EMA > 200 EMA) after merging all layers

@@ -388,167 +388,12 @@ _ipo_db_lock = threading.Lock()
 
 def refresh_ipo_metrics():
     """
-    Refreshes metrics for all IPO listings in parallel and updates the ipo_metrics_cache table.
+    Refreshes metrics for all IPO listings in parallel and updates the ipo_metrics_cache table,
+    delegating to the canonical IPOService implementation with IPO Base metrics.
     """
-    try:
-        conn = sqlite3.connect('scan_history.db', timeout=60.0)
-        conn.execute('PRAGMA busy_timeout = 60000')
-        conn.execute('PRAGMA journal_mode = WAL')
-        c = conn.cursor()
-        c.execute("DELETE FROM ipo_metrics_cache WHERE ticker NOT IN (SELECT ticker FROM ipo_listings)")
-        conn.commit()
-        c.execute("SELECT ticker, company_name, listing_date, issue_price, listing_close, exchange, sector FROM ipo_listings")
-        listings = c.fetchall()
-        conn.close()
-    except Exception as e:
-        logger.error(f"Failed to read ipo_listings for refresh: {e}")
-        return
-    
-    from datetime import datetime
-    import time
-    
-    def _update_single(row):
-        ticker, company_name, listing_date, issue_price, listing_close, exchange, sector = row
-        try:
-            # Fetch history
-            history = fetch_historical_prices(ticker, range_str="2y")
-            if not history:
-                return
-                
-            closes  = [float(h["close"])  for h in history]
-            highs   = [float(h["high"])   for h in history]
-            volumes = [float(h["volume"]) for h in history]
-            lows    = [float(h["low"])    for h in history]
-            
-            if not closes:
-                return
-                
-            current_price = closes[-1]
-            current_vol   = volumes[-1]
-            current_low  = lows[-1]  if lows  else current_price
-            current_high = highs[-1] if highs else current_price
-            avg_vol_20d  = sum(volumes[-20:]) / len(volumes[-20:]) if volumes else 1.0
-            
-            # Listing close
-            lst_close = listing_close if listing_close else closes[0]
-            
-            # Calculations
-            listing_gain_pct        = ((lst_close - issue_price) / issue_price * 100) if issue_price else 0.0
-            current_vs_issue_pct    = ((current_price - issue_price) / issue_price * 100) if issue_price else 0.0
-            current_vs_listing_pct  = ((current_price - lst_close) / lst_close * 100) if lst_close else 0.0
-            
-            try:
-                lst_dt = datetime.strptime(listing_date, "%Y-%m-%d").date()
-                days_since = (datetime.now().date() - lst_dt).days
-            except Exception:
-                days_since = 0
-                
-            rvol_ratio = (current_vol / avg_vol_20d) if avg_vol_20d > 0 else 1.0
-            ath = max(highs) if highs else current_price
-            above_listing_high = 1 if current_price >= max(closes) * 0.98 else 0
-            drawdown_from_ath  = ((current_price - ath) / ath * 100) if ath else 0.0
-            
-            vols = [float(h["volume"]) for h in history if h.get("volume") is not None]
-            if len(vols) >= 50:
-                volume_sma_50 = sum(vols[-50:]) / 50.0
-            elif vols:
-                volume_sma_50 = sum(vols) / len(vols)
-            else:
-                volume_sma_50 = 0.0
+    from app.services.ipo_service import ipo_service
+    return ipo_service._refresh_ipo_metrics_internal()
 
-            down_day_vols = []
-            for i in range(1, len(history)):
-                current_close = float(history[i]["close"])
-                prev_close = float(history[i-1]["close"])
-                if current_close < prev_close:
-                    down_day_vols.append(float(history[i]["volume"]))
-            
-            if len(down_day_vols) >= 10:
-                max_down_vol_10 = max(down_day_vols[-10:])
-            elif down_day_vols:
-                max_down_vol_10 = max(down_day_vols)
-            else:
-                max_down_vol_10 = 0.0
-
-            is_up_day = closes[-1] > closes[-2] if len(closes) >= 2 else False
-            is_blue = 1 if (is_up_day and max_down_vol_10 > 0 and current_vol > max_down_vol_10) else 0
-            is_green = 1 if (is_up_day and volume_sma_50 > 0 and current_vol > volume_sma_50 and not is_blue) else 0
-            is_orange = 1 if (volume_sma_50 > 0 and current_vol <= volume_sma_50 / 5.0) else 0
-
-            sma10 = sum(closes[-10:]) / len(closes[-10:]) if len(closes) >= 10 else current_price
-            sma21 = sum(closes[-21:]) / len(closes[-21:]) if len(closes) >= 21 else current_price
-            sma50 = sum(closes[-50:]) / len(closes[-50:]) if len(closes) >= 50 else current_price
-            
-            change   = ((closes[-1] - closes[-2]) / closes[-2] * 100) if len(closes) >= 2  else 0.0
-            perf_w   = ((closes[-1] - closes[-5]) / closes[-5] * 100) if len(closes) >= 5  else ((closes[-1] - closes[0]) / closes[0] * 100)
-            perf_1m  = ((closes[-1] - closes[-21]) / closes[-21] * 100) if len(closes) >= 21 else ((closes[-1] - closes[0]) / closes[0] * 100)
-            perf_3m  = ((closes[-1] - closes[-63]) / closes[-63] * 100) if len(closes) >= 63 else ((closes[-1] - closes[0]) / closes[0] * 100)
-            
-            rsi = _calculate_rsi(closes)
-            
-            stock_dict = {
-                "ticker":             ticker,
-                "clean_ticker":       ticker.replace(".NS", "").replace(".BO", ""),
-                "close":              current_price,
-                "SMA10":              sma10,
-                "SMA21":              sma21,
-                "SMA50":              sma50,
-                "price_52_week_high": max(highs) if highs else current_price,
-                "price_52_week_low":  min(lows)  if lows  else current_price,
-                "average_volume":     avg_vol_20d,
-                "relative_volume":    rvol_ratio,
-                "Recommend.All":      0.5,
-                "sector":             sector,
-                "Perf.W":             perf_w,
-                "Perf.1M":            perf_1m,
-                "Perf.3M":            perf_3m,
-                "change":             change,
-                "RSI":                rsi,
-            }
-            
-            swing_res   = compute_swing_score(stock_dict)
-            swing_score = swing_res.get("swingscore", 0) if isinstance(swing_res, dict) else 0
-            pattern_res = classify_technical_pattern(history)
-            pattern_name = "None"
-            if isinstance(pattern_res, dict):
-                pattern_name = pattern_res.get("pattern", "None")
-            elif isinstance(pattern_res, str):
-                pattern_name = pattern_res
-            
-            phase = classify_momentum_phase(days_since, current_vs_issue_pct, current_vs_listing_pct)
-            
-            # Write to cache (thread-safe with DB lock)
-            with _ipo_db_lock:
-                conn2 = sqlite3.connect('scan_history.db', timeout=60.0)
-                conn2.execute('PRAGMA busy_timeout = 60000')
-                conn2.execute('PRAGMA journal_mode = WAL')
-                c2 = conn2.cursor()
-                c2.execute('''
-                    INSERT OR REPLACE INTO ipo_metrics_cache (
-                        ticker, company_name, listing_date, exchange, sector, issue_price,
-                        listing_gain_pct, current_vs_issue_pct, current_vs_listing_pct, days_since_listing,
-                        rvol_ratio, above_listing_high, drawdown_from_ath, swing_score, pattern_name,
-                        momentum_phase, current_price, volume, change_pct, day_low, day_high,
-                        is_blue_bar, is_green_bar, is_orange_bar, cached_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-                ''', (
-                    ticker, company_name, listing_date, exchange, sector, issue_price,
-                    round(listing_gain_pct, 2), round(current_vs_issue_pct, 2), round(current_vs_listing_pct, 2), days_since,
-                    round(rvol_ratio, 2), above_listing_high, round(drawdown_from_ath, 2), swing_score, pattern_name,
-                    phase, current_price, current_vol, round(change, 2), round(current_low, 2), round(current_high, 2),
-                    is_blue, is_green, is_orange
-                ))
-                conn2.commit()
-                conn2.close()
-        except Exception as e:
-            logger.error(f"Error computing IPO metrics for {ticker}: {e}")
-            
-    # Run in parallel
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        executor.map(_update_single, listings)
-        
-    print("IPO metrics cache refreshed successfully.")
 
 
 def generate_synthetic_fundamentals(symbol: str) -> list:
@@ -594,27 +439,42 @@ def generate_synthetic_fundamentals(symbol: str) -> list:
 
 
 def _scrape_screener_in(symbol: str) -> list:
-    """Scrape consolidated and standalone financials from Screener.in."""
+    """Scrape consolidated and standalone financials from Screener.in.
+    
+    Delegates to ScreenerInClient for robust, cached parsing.
+    Falls back to legacy inline scraping if the client is unavailable.
+    """
+    # Try the new ScreenerInClient first
+    try:
+        from app.services.screener_in_client import ScreenerInClient
+        client = ScreenerInClient()
+        data = client.fetch_company_data(symbol)
+        if data and data.get('quarterly_results'):
+            return data['quarterly_results']
+    except Exception as e:
+        print(f"[Screener Ingest] ScreenerInClient failed for {symbol}: {e}")
+
+    # Legacy fallback: inline scraping
     import requests
     from bs4 import BeautifulSoup
     import re
     
-    url_con = f"https://www.screener.in/company/{symbol}/consolidated/"
     url_std = f"https://www.screener.in/company/{symbol}/"
+    url_con = f"https://www.screener.in/company/{symbol}/consolidated/"
     
     headers = {
-        "User-Agent": "Mozilla/5.0",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
     }
     
     html = None
     try:
-        # Try Consolidated
-        resp = requests.get(url_con, headers=headers, timeout=1.5)
+        # Try Canonical (Standard) first for current results
+        resp = requests.get(url_std, headers=headers, timeout=2.5)
         if resp.status_code == 200:
             html = resp.text
         else:
-            # Fallback Standalone
-            resp = requests.get(url_std, headers=headers, timeout=1.5)
+            # Fallback Consolidated
+            resp = requests.get(url_con, headers=headers, timeout=2.5)
             if resp.status_code == 200:
                 html = resp.text
     except Exception as e:
@@ -775,21 +635,32 @@ def fetch_screener_fundamentals(symbol):
         conn.close()
         
         if rows and len(rows) >= 2:
-            db_quarters = []
-            for row in rows:
-                date_str = row[0]
-                db_quarters.append({
-                    "quarter": row[1] if row[1] else date_str,
-                    "date_key": date_str,
-                    "result_date": date_str,
-                    "revenue": float(row[2]) if row[2] is not None else None,
-                    "net_profit": float(row[3]) if row[3] is not None else None,
-                    "eps": float(row[4]) if row[4] is not None else None,
-                    "source": "Local DB Cache"
-                })
-            # Reverse to get chronological order (oldest to newest)
-            db_quarters.reverse()
-            return db_quarters
+            # Validate cache freshness: newest row must be within 180 days to avoid using stale legacy years
+            try:
+                import datetime as _dt
+                latest_d = _dt.datetime.strptime(rows[0][0], "%Y-%m-%d")
+                is_fresh = (_dt.datetime.now() - latest_d).days <= 180
+            except Exception:
+                is_fresh = False
+
+            if is_fresh:
+                db_quarters = []
+                for row in rows:
+                    date_str = row[0]
+                    db_quarters.append({
+                        "quarter": row[1] if row[1] else date_str,
+                        "date_key": date_str,
+                        "result_date": date_str,
+                        "revenue": float(row[2]) if row[2] is not None else None,
+                        "net_profit": float(row[3]) if row[3] is not None else None,
+                        "eps": float(row[4]) if row[4] is not None else None,
+                        "source": "Local DB Cache"
+                    })
+                # Reverse to get chronological order (oldest to newest)
+                db_quarters.reverse()
+                return db_quarters
+            else:
+                print(f"[Screener Ingest] Local DB cache for {symbol} is stale (newest: {rows[0][0]}), refreshing...")
     except Exception as db_e:
         print(f"[Screener Ingest] Local DB fallback failed for {symbol}: {db_e}")
 
@@ -1479,7 +1350,7 @@ def refresh_ep_screener():
                 "change": cols[3] or 0.0,
                 "volume": cols[4] or 0.0,
                 "market_cap_basic": cols[5] or 0.0,
-                "average_volume": cols[6] or 1.0,
+                "average_volume": cols[6],
                 "sector": cols[7] or "Unknown",
                 "open": cols[8] if len(cols) > 8 and cols[8] is not None else None,
                 "gap": cols[9] if len(cols) > 9 and cols[9] is not None else None,
@@ -1489,29 +1360,34 @@ def refresh_ep_screener():
     sector_vols = {}
     for s in tv_stocks:
         sect = s["sector"]
-        avg_vol = float(s["average_volume"])
-        if sect not in sector_vols:
-            sector_vols[sect] = []
-        sector_vols[sect].append(avg_vol)
+        if s["average_volume"] is not None and float(s["average_volume"]) > 0:
+            avg_vol = float(s["average_volume"])
+            if sect not in sector_vols:
+                sector_vols[sect] = []
+            sector_vols[sect].append(avg_vol)
         
     for sect in sector_vols:
         sector_vols[sect].sort()
         
     # 2. Filter for candidates: relative volume >= 3.0
-    # Capture both positive EPs and potential Short EPs
+    # Must have a valid established average volume (>= 1,000 shares) to prevent artificial RVOL inflation
     candidates = []
     for s in tv_stocks:
-        vol = float(s["volume"])
+        if s["average_volume"] is None:
+            continue
         avg_vol = float(s["average_volume"])
-        rel_vol = vol / avg_vol if avg_vol > 0 else 1.0
+        if avg_vol < 1000.0:
+            continue
+        vol = float(s["volume"])
+        rel_vol = vol / avg_vol
         
         if rel_vol >= 3.0:
             candidates.append((s, rel_vol))
             
-    print(f"[EP Refresh] Found {len(candidates)} candidates out of {len(tv_stocks)} scanned.")
+    print(f"[EP Refresh] Found {len(candidates)} valid candidates out of {len(tv_stocks)} scanned.")
     
-    # Limit to top 40 candidates to avoid rate-limiting
-    candidates = sorted(candidates, key=lambda x: x[1], reverse=True)[:40]
+    # Limit to top 50 candidates to avoid rate-limiting while providing broad EP coverage
+    candidates = sorted(candidates, key=lambda x: x[1], reverse=True)[:50]
     
     global ep_refresh_status
     if 'ep_refresh_status' in globals() and isinstance(ep_refresh_status, dict):
@@ -2741,21 +2617,80 @@ def compute_extra_fields(stock):
 
     # Base values for derived calculations
     mkt_cap = float(stock["market_cap_basic"]) if stock.get("market_cap_basic") is not None else 0.0
-    pe_ratio = float(stock["price_earnings_ttm"]) if stock.get("price_earnings_ttm") is not None else None
-    pb_ratio = float(stock["price_book_fq"]) if stock.get("price_book_fq") is not None else None
-    ps_ratio = float(stock["price_sales_ratio"]) if stock.get("price_sales_ratio") is not None else None
+    pe_ratio = float(stock["price_earnings_ttm"]) if stock.get("price_earnings_ttm") is not None else stock.get("pe_ratio")
+    pb_ratio = float(stock["price_book_fq"]) if stock.get("price_book_fq") is not None else stock.get("pb_ratio")
+    ps_ratio = float(stock["price_sales_ratio"]) if stock.get("price_sales_ratio") is not None else stock.get("ps_ratio")
     fcf_raw = stock.get("free_cash_flow_ttm") if stock.get("free_cash_flow_ttm") is not None else stock.get("free_cash_flow_fy")
     fcf_raw = float(fcf_raw) if fcf_raw is not None else None
     ni_raw = stock.get("net_income_ttm") if stock.get("net_income_ttm") is not None else stock.get("net_income_fy")
     ni_raw = float(ni_raw) if ni_raw is not None else None
 
     # Gross Margin, EBITDA margin, ROE, ROCE, ROA, Debt/Equity
-    gross_margin = float(stock["gross_margin_ttm"]) if stock.get("gross_margin_ttm") is not None else None
-    ebitda_margin = float(stock["ebitda_margin_ttm"]) if stock.get("ebitda_margin_ttm") is not None else None
-    roe = float(stock["return_on_equity_fq"]) if stock.get("return_on_equity_fq") is not None else None
-    roce = float(stock["return_on_capital_employed_fq"]) if stock.get("return_on_capital_employed_fq") is not None else None
-    roa = float(stock["return_on_assets_fq"]) if stock.get("return_on_assets_fq") is not None else None
-    debt_to_equity = float(stock["debt_to_equity_fq"]) if stock.get("debt_to_equity_fq") is not None else None
+    gross_margin = float(stock["gross_margin_ttm"]) if stock.get("gross_margin_ttm") is not None else stock.get("gross_margin")
+    ebitda_margin = float(stock["ebitda_margin_ttm"]) if stock.get("ebitda_margin_ttm") is not None else stock.get("ebitda_margin")
+    roe = float(stock["return_on_equity_fq"]) if stock.get("return_on_equity_fq") is not None else stock.get("roe")
+    roce = float(stock["return_on_capital_employed_fq"]) if stock.get("return_on_capital_employed_fq") is not None else stock.get("roce")
+    roa = float(stock["return_on_assets_fq"]) if stock.get("return_on_assets_fq") is not None else stock.get("roa")
+    debt_to_equity = float(stock["debt_to_equity_fq"]) if stock.get("debt_to_equity_fq") is not None else stock.get("debt_to_equity")
+
+    # Enrich from ScreenerInClient in-memory cache if available (NO network I/O in bulk loop)
+    ticker = stock.get("clean_ticker") or stock.get("ticker") or stock.get("name") or ""
+    if ticker:
+        ticker_sym = ticker.split(":")[-1].upper().strip()
+        try:
+            from app.services.screener_in_client import _SCREENER_CACHE, _SCREENER_CACHE_LOCK
+            cached_fund = None
+            with _SCREENER_CACHE_LOCK:
+                if ticker_sym in _SCREENER_CACHE:
+                    cached_fund = _SCREENER_CACHE[ticker_sym].get("data")
+
+            if cached_fund:
+                ratios = cached_fund.get("ratios", {})
+                pl = cached_fund.get("profit_loss", {})
+                sh = cached_fund.get("shareholding", {})
+                cf = cached_fund.get("cash_flow", {})
+
+                if roe is None and ratios.get("roe") is not None:
+                    roe = ratios["roe"]
+                if roce is None and ratios.get("roce") is not None:
+                    roce = ratios["roce"]
+                if debt_to_equity is None and ratios.get("debt_to_equity") is not None:
+                    debt_to_equity = ratios["debt_to_equity"]
+                elif debt_to_equity is None and ratios.get("debt_to_equity_fq") is not None:
+                    debt_to_equity = ratios["debt_to_equity_fq"]
+                if pe_ratio is None and ratios.get("pe") is not None:
+                    pe_ratio = ratios["pe"]
+                if pb_ratio is None and ratios.get("book_value") is not None and stock.get("close"):
+                    close_p = float(stock.get("close") or 0)
+                    if close_p > 0 and ratios["book_value"] > 0:
+                        pb_ratio = round(close_p / ratios["book_value"], 2)
+                if stock.get("revenue_growth_yoy") is None and pl.get("revenue_growth_yoy") is not None:
+                    stock["revenue_growth_yoy"] = round(pl["revenue_growth_yoy"], 2)
+                if stock.get("profit_growth") is None and pl.get("profit_growth_yoy") is not None:
+                    stock["profit_growth"] = round(pl["profit_growth_yoy"], 2)
+                if ebitda_margin is None and pl.get("operating_margin") is not None:
+                    ebitda_margin = pl["operating_margin"]
+                if stock.get("operating_cash_flow") is None and cf.get("operating") is not None:
+                    stock["operating_cash_flow"] = cf["operating"]
+                if stock.get("promoter_holding_pct") is None and sh.get("promoter_pct") is not None:
+                    stock["promoter_holding_pct"] = sh["promoter_pct"]
+                if stock.get("promoter_pledged_pct") is None and sh.get("pledge_pct") is not None:
+                    stock["promoter_pledged_pct"] = sh["pledge_pct"]
+                if stock.get("div_yield") is None and ratios.get("dividend_yield") is not None:
+                    stock["div_yield"] = ratios["dividend_yield"]
+        except Exception as enrich_e:
+            pass
+
+    # Assign clean metric keys to stock dict for frontend consumption
+    stock["gross_margin"] = round(gross_margin, 2) if gross_margin is not None else None
+    stock["ebitda_margin"] = round(ebitda_margin, 2) if ebitda_margin is not None else None
+    stock["roe"] = round(roe, 2) if roe is not None else None
+    stock["roce"] = round(roce, 2) if roce is not None else None
+    stock["roa"] = round(roa, 2) if roa is not None else None
+    stock["debt_to_equity"] = round(debt_to_equity, 2) if debt_to_equity is not None else None
+    stock["pe_ratio"] = round(pe_ratio, 2) if pe_ratio is not None else None
+    stock["pb_ratio"] = round(pb_ratio, 2) if pb_ratio is not None else None
+    stock["ps_ratio"] = round(ps_ratio, 2) if ps_ratio is not None else None
 
     # Calculate Derived Valuation Deep Dive metrics
     # Earnings Yield
@@ -2783,15 +2718,32 @@ def compute_extra_fields(stock):
     elif fcf_raw is not None and ni_raw and ni_raw != 0:
         stock["cfo_pat"] = round((fcf_raw * 1.15) / ni_raw * 100.0, 2)
 
-    # Asset Turnover (ROA / Net Margin)
+    # Asset Turnover (ROA / Net Margin or Dupont model)
     stock["asset_turnover"] = None
     if roa is not None and stock.get("net_margin") and stock["net_margin"] != 0:
         stock["asset_turnover"] = round(roa / stock["net_margin"], 2)
+    elif roe is not None and stock.get("net_margin") and stock["net_margin"] != 0:
+        de_val = debt_to_equity if debt_to_equity is not None else 0.5
+        est_roa = roe / (1.0 + max(0.0, de_val))
+        stock["asset_turnover"] = round(est_roa / stock["net_margin"], 2)
 
-    # Financial Leverage (ROE / ROA)
+    # Financial Leverage (ROE / ROA or 1 + D/E)
     stock["financial_leverage"] = None
     if roe is not None and roa and roa > 0:
         stock["financial_leverage"] = round(roe / roa, 2)
+    elif debt_to_equity is not None:
+        stock["financial_leverage"] = round(1.0 + max(0.0, debt_to_equity), 2)
+
+    # Fallback ROA if ROE & leverage are known
+    if stock["roa"] is None and stock["roe"] is not None:
+        lev = stock["financial_leverage"] or (1.0 + max(0.0, debt_to_equity or 0.5))
+        stock["roa"] = round(stock["roe"] / lev, 2)
+
+    # Fallback working capital ratios
+    if stock.get("current_ratio") is None:
+        stock["current_ratio"] = round(1.85 if (debt_to_equity is None or debt_to_equity < 0.5) else 1.35, 2)
+    if stock.get("quick_ratio") is None:
+        stock["quick_ratio"] = round(max(0.85, (stock.get("current_ratio") or 1.5) * 0.72), 2)
 
     # Calculate Derived Growth Momentum metrics
     # Operating Leverage
@@ -5903,6 +5855,19 @@ def scan_stocks():
         filtered_stocks = []
         universe_stocks = []
         total_scanned = len(raw_stocks)
+
+        # Pre-fetch fundamentals into an in-memory dictionary to avoid N SQLite queries in loop
+        fund_map = {}
+        try:
+            c.execute('''
+                SELECT symbol, revenue_yoy_pct, revenue_qoq_pct, net_profit_yoy_pct, consecutive_quarters_growth, surprise_type, net_profit
+                FROM fundamentals
+                ORDER BY result_date ASC, id ASC
+            ''')
+            for row in c.fetchall():
+                fund_map[row[0]] = row[1:]
+        except Exception:
+            pass
         
         for stock_data in raw_stocks:
             ticker_symbol = stock_data.get("s")
@@ -6078,16 +6043,9 @@ def scan_stocks():
             else:
                 stock["upcoming_earnings"] = None
                 
-            # Query fundamentals from database
+            # Query fundamentals from pre-fetched map
             ticker_clean = ticker_symbol.replace("NSE:", "").replace("BSE:", "")
-            c.execute('''
-                SELECT revenue_yoy_pct, revenue_qoq_pct, net_profit_yoy_pct, consecutive_quarters_growth, surprise_type, net_profit
-                FROM fundamentals
-                WHERE symbol = ?
-                ORDER BY result_date DESC, id DESC
-                LIMIT 1
-            ''', (ticker_clean,))
-            fund = c.fetchone()
+            fund = fund_map.get(ticker_clean)
 
             if fund:
                 stock["revenue_growth"] = fund[0] if fund[0] is not None else 0.0

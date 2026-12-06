@@ -16,6 +16,7 @@ from app.utils.technical import (
     classify_momentum_phase,
     _calculate_rsi
 )
+from app.services.ipo_base_service import ipo_base_service
 
 
 class IPOService:
@@ -278,9 +279,183 @@ class IPOService:
         except Exception as e:
             raise e
 
+    def get_ipo_base_listings(self, stage_param: str = 'all', sector_param: str = 'all',
+                              min_rs: Optional[int] = None, exchange_param: str = 'all') -> Dict[str, Any]:
+        """
+        Get IPO base stage-grouped listings with dual-listing deduplication.
+        """
+        conn = get_db()
+        c = conn.cursor()
+
+        where_clauses = ["ipo_stage IS NOT NULL"]
+        params = []
+
+        if stage_param and stage_param.lower() != 'all':
+            where_clauses.append("ipo_stage = ?")
+            params.append(stage_param)
+
+        if sector_param and sector_param.lower() != 'all':
+            where_clauses.append("sector = ?")
+            params.append(sector_param)
+
+        if min_rs is not None:
+            where_clauses.append("ipo_rs_rating >= ?")
+            params.append(min_rs)
+
+        if exchange_param and exchange_param.lower() != 'all':
+            where_clauses.append("exchange = ?")
+            params.append(exchange_param.upper())
+
+        where_str = " AND ".join(where_clauses)
+
+        # Fetch filtered listings
+        c.execute(f"""
+            SELECT ticker, company_name, listing_date, exchange, sector, issue_price,
+                   listing_gain_pct, current_vs_issue_pct, current_vs_listing_pct,
+                   days_since_listing, current_price, change_pct, volume,
+                   swing_score, pattern_name, momentum_phase,
+                   base_age_weeks, base_depth_pct, pivot_price, price_vs_pivot_pct,
+                   ipo_rs_rating, ipo_stage, price_vs_50ma_pct,
+                   drawdown_from_ath, day_low, day_high
+            FROM ipo_metrics_cache
+            WHERE {where_str}
+            ORDER BY ipo_rs_rating DESC, base_depth_pct ASC
+        """, tuple(params))
+
+        raw_listings = []
+        for row in c.fetchall():
+            raw_listings.append(dict(row))
+
+        # Deduplicate dual-listed companies (NSE vs BSE) when exchange is 'all'
+        if not exchange_param or exchange_param.lower() == 'all':
+            seen = {}
+            for item in raw_listings:
+                ticker = item.get("ticker", "")
+                root_sym = ticker.split(".")[0].upper()
+                comp = (item.get("company_name") or "").strip().upper()
+                key = root_sym or comp
+                if key not in seen:
+                    seen[key] = item
+                else:
+                    # Prefer NSE listing over BSE
+                    if seen[key].get("exchange") != "NSE" and item.get("exchange") == "NSE":
+                        seen[key] = item
+            listings = list(seen.values())
+        else:
+            listings = raw_listings
+
+        # Compute accurate stage counts from unique listings
+        stage_counts = {"Forming": 0, "Fresh Breakout": 0, "Climbing": 0, "Played Out": 0}
+        for item in listings:
+            st = item.get("ipo_stage")
+            if st in stage_counts:
+                stage_counts[st] += 1
+
+        # Group by stage
+        stages = {}
+        for stage_name in ['Forming', 'Fresh Breakout', 'Climbing', 'Played Out']:
+            stage_listings = [l for l in listings if l.get('ipo_stage') == stage_name]
+            stages[stage_name] = {
+                "count": stage_counts.get(stage_name, 0),
+                "listings": stage_listings,
+            }
+
+        return {
+            "stages": stages,
+            "total": len(listings),
+            "stage_counts": stage_counts,
+        }
+
+    def get_ipo_rotation_scatter(self) -> Dict[str, Any]:
+        """
+        Get IPO sector rotation scatter data for the RRG chart with deduplication.
+        """
+        import statistics
+        conn = get_db()
+        c = conn.cursor()
+
+        c.execute("""
+            SELECT ticker, company_name, exchange, sector, ipo_rs_rating, current_vs_issue_pct, change_pct,
+                   price_vs_50ma_pct, ipo_stage
+            FROM ipo_metrics_cache
+            WHERE sector IS NOT NULL AND sector != '' AND ipo_stage IS NOT NULL
+        """)
+
+        raw_rows = [dict(row) for row in c.fetchall()]
+
+        # Deduplicate dual-listed stocks (prefer NSE)
+        seen = {}
+        for row in raw_rows:
+            ticker = row.get("ticker", "")
+            root_sym = ticker.split(".")[0].upper()
+            comp = (row.get("company_name") or "").strip().upper()
+            key = root_sym or comp
+            if key not in seen:
+                seen[key] = row
+            else:
+                if seen[key].get("exchange") != "NSE" and row.get("exchange") == "NSE":
+                    seen[key] = row
+
+        unique_rows = list(seen.values())
+
+        sector_data = {}
+        for row in unique_rows:
+            s = row['sector']
+            if s not in sector_data:
+                sector_data[s] = {
+                    "rs_ratings": [],
+                    "returns": [],
+                    "changes": [],
+                    "stages": [],
+                }
+            sector_data[s]["rs_ratings"].append(row['ipo_rs_rating'] or 50)
+            sector_data[s]["returns"].append(row['current_vs_issue_pct'] or 0)
+            sector_data[s]["changes"].append(row['change_pct'] or 0)
+            sector_data[s]["stages"].append(row['ipo_stage'])
+
+        scatter_points = []
+        for sector, data in sector_data.items():
+            if len(data["rs_ratings"]) < 1:
+                continue
+
+            median_rs = statistics.median(data["rs_ratings"])
+            median_change = statistics.median(data["changes"])
+
+            rs_normalized = median_rs - 50
+            momentum = median_change
+
+            if rs_normalized >= 0 and momentum >= 0:
+                quadrant = "Powering Up"
+            elif rs_normalized < 0 and momentum >= 0:
+                quadrant = "Turning Up"
+            elif rs_normalized < 0 and momentum < 0:
+                quadrant = "Falling Back"
+            else:
+                quadrant = "Cooling Off"
+
+            stage_breakdown = {}
+            for st in data["stages"]:
+                stage_breakdown[st] = stage_breakdown.get(st, 0) + 1
+
+            scatter_points.append({
+                "sector": sector,
+                "rs": round(median_rs, 1),
+                "rs_normalized": round(rs_normalized, 1),
+                "momentum": round(momentum, 2),
+                "quadrant": quadrant,
+                "count": len(data["rs_ratings"]),
+                "stage_breakdown": stage_breakdown,
+            })
+
+        return {
+            "scatter_data": scatter_points,
+            "total_sectors": len(scatter_points),
+        }
+
     def refresh_ipo_metrics(self) -> bool:
         """
         Refresh IPO metrics cache from listings.
+
 
         Returns:
             True if refresh started, False if cooldown active
@@ -320,8 +495,12 @@ class IPOService:
             def _update_single(row):
                 ticker, company_name, listing_date, issue_price, listing_close, exchange, sector = row
                 try:
-                    # Fetch history
-                    history = fetch_historical_prices(ticker, range_str="2y")
+                    # Fetch history (respect monkeypatched app.fetch_historical_prices in tests)
+                    import sys
+                    app_mod = sys.modules.get('app')
+                    fetch_func = getattr(app_mod, 'fetch_historical_prices', fetch_historical_prices) if app_mod else fetch_historical_prices
+
+                    history = fetch_func(ticker, range_str="2y")
                     if not history:
                         return
 
@@ -438,12 +617,27 @@ class IPOService:
 
                     phase = classify_momentum_phase(days_since, current_vs_issue_pct, current_vs_listing_pct)
 
+                    # IPO Base detection
+                    base_metrics = ipo_base_service.compute_base_metrics_for_stock(
+                        history=history,
+                        listing_date_str=listing_date,
+                        days_since_listing=days_since,
+                        all_ipo_returns=None,  # RS computed in second pass
+                    )
+
                     return (
                         ticker, company_name, listing_date, exchange, sector, issue_price,
                         round(listing_gain_pct, 2), round(current_vs_issue_pct, 2), round(current_vs_listing_pct, 2), days_since,
                         round(rvol_ratio, 2), above_listing_high, round(drawdown_from_ath, 2), swing_score, pattern_name,
                         phase, current_price, current_vol, round(change, 2), round(current_low, 2), round(current_high, 2),
-                        is_blue, is_green, is_orange
+                        is_blue, is_green, is_orange,
+                        base_metrics.get('base_age_weeks'),
+                        base_metrics.get('base_depth_pct'),
+                        base_metrics.get('pivot_price'),
+                        base_metrics.get('price_vs_pivot_pct'),
+                        base_metrics.get('ipo_rs_rating'),
+                        base_metrics.get('ipo_stage'),
+                        base_metrics.get('price_vs_50ma_pct'),
                     )
                 except Exception as e:
                     print(f"Error computing IPO metrics for {ticker}: {e}")
@@ -456,6 +650,20 @@ class IPOService:
 
             # Filter out None results
             valid_results = [r for r in completed_results if r is not None]
+
+            # Second pass: compute RS percentile ranks across all IPO returns
+            if valid_results:
+                # Gather all IPO returns (current_vs_issue_pct is index 7 in each tuple)
+                all_returns = [r[7] for r in valid_results if r[7] is not None]
+                if all_returns:
+                    updated_results = []
+                    for r in valid_results:
+                        r_list = list(r)
+                        stock_return = r_list[7] if r_list[7] is not None else 0.0
+                        # RS rating is at index 28 (after the 7 new base fields)
+                        r_list[28] = ipo_base_service.compute_ipo_rs_rating(stock_return, all_returns)
+                        updated_results.append(tuple(r_list))
+                    valid_results = updated_results
 
             if valid_results:
                 # Resolve DB path dynamically if possible
@@ -477,8 +685,12 @@ class IPOService:
                         listing_gain_pct, current_vs_issue_pct, current_vs_listing_pct, days_since_listing,
                         rvol_ratio, above_listing_high, drawdown_from_ath, swing_score, pattern_name,
                         momentum_phase, current_price, volume, change_pct, day_low, day_high,
-                        is_blue_bar, is_green_bar, is_orange_bar, cached_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                        is_blue_bar, is_green_bar, is_orange_bar,
+                        base_age_weeks, base_depth_pct, pivot_price, price_vs_pivot_pct,
+                        ipo_rs_rating, ipo_stage, price_vs_50ma_pct,
+                        cached_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                              ?, ?, ?, ?, ?, ?, ?, datetime('now'))
                 ''', valid_results)
                 conn2.commit()
                 conn2.close()

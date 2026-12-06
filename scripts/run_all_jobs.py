@@ -63,10 +63,13 @@ def main():
         startup_bull_snort_warmup,
         startup_momentum_score_warmup,
         startup_market_cap_warmup,
+        refresh_daily_bars_universe,
         refresh_bull_snort,
         ingest_market_intelligence_task,
         refresh_fear_greed_task,
         refresh_multiyear_breakout_task,
+        sync_nse_bhavcopy_task,
+        sync_nse_market_breadth_task,
     )
     from app.services.stage_analyzer.scheduler import _run_stage_analysis_job
     from app.services.model_training_service import run_ep_model_training
@@ -75,41 +78,50 @@ def main():
     # 1. India Fear & Greed Index Refresh
     run_job("1. India Fear & Greed Index Refresh", refresh_fear_greed_task, app)
 
-    # 3. EP Screener Refresh
-    run_job("3. EP Screener Data Refresh", refresh_ep_task, app)
+    # 2. NSE Bhavcopy Delivery Sync via MCP
+    run_job("2. NSE Bhavcopy Delivery Sync via MCP", sync_nse_bhavcopy_task, app)
 
-    # 4. IPO Metrics Refresh
-    run_job("4. IPO Metrics Refresh", refresh_ipo_task, app)
+    # 3. NSE Exchange Market Breadth Sync via MCP
+    run_job("3. NSE Exchange Market Breadth Sync via MCP", sync_nse_market_breadth_task, app)
 
-    # 5. Startup IPO Cache Warmup
-    run_job("5. Startup IPO Cache Warmup", startup_ipo_cache_warmup, app)
+    # 4. EP Screener Refresh
+    run_job("4. EP Screener Data Refresh", refresh_ep_task, app)
 
-    # 6. Startup Market Cap Cache Warmup
-    run_job("6. Startup Market Cap Cache Warmup", startup_market_cap_warmup, app)
+    # 5. IPO Metrics Refresh
+    run_job("5. IPO Metrics Refresh", refresh_ipo_task, app)
 
-    # 7. Startup Bull Snort Warmup
-    run_job("7. Startup Bull Snort Warmup", startup_bull_snort_warmup, app)
+    # 6. Startup IPO Cache Warmup
+    run_job("6. Startup IPO Cache Warmup", startup_ipo_cache_warmup, app)
 
-    # 8. Startup Momentum Score Warmup
-    run_job("8. Startup Momentum Score Warmup", startup_momentum_score_warmup, app)
+    # 7. Startup Market Cap Cache Warmup
+    run_job("7. Startup Market Cap Cache Warmup", startup_market_cap_warmup, app)
 
-    # 9. Market Intelligence Ingestion
-    run_job("9. Market Intelligence Ingestion", ingest_market_intelligence_task, app)
+    # 8. Startup Bull Snort Warmup
+    run_job("8. Startup Bull Snort Warmup", startup_bull_snort_warmup, app)
 
-    # 10. Stage Analyzer Screen
-    run_job("10. Stage Analyzer Scan", _run_stage_analysis_job, app)
+    # 9. Startup Momentum Score Warmup
+    run_job("9. Startup Momentum Score Warmup", startup_momentum_score_warmup, app)
 
-    # 11. EP Model Training
-    run_job("11. EP Model Training (Dry Run)", run_ep_model_training, app)
+    # 10. Market Intelligence Ingestion
+    run_job("10. Market Intelligence Ingestion", ingest_market_intelligence_task, app)
 
-    # 12. Bull Snort Screen Refresh
-    run_job("12. Bull Snort Screen Refresh", refresh_bull_snort, app)
+    # 11. Stage Analyzer Screen
+    run_job("11. Stage Analyzer Scan", _run_stage_analysis_job, app)
 
-    # 13. Momentum Confidence Score Calculation
-    run_job("13. Momentum Confidence Score Calculation", calculate_all_scores, app, force=True)
+    # 12. EP Model Training
+    run_job("12. EP Model Training (Dry Run)", run_ep_model_training, app)
 
-    # 14. Multiyear Breakout Scanner
-    run_job("14. Multiyear Breakout Scanner", refresh_multiyear_breakout_task, app)
+    # 13. Daily Bars Universe Refresh
+    run_job("13. Daily Bars Universe Refresh", refresh_daily_bars_universe, app)
+
+    # 14. Bull Snort Screen Refresh
+    run_job("14. Bull Snort Screen Refresh", refresh_bull_snort, app)
+
+    # 15. Momentum Confidence Score Calculation
+    run_job("15. Momentum Confidence Score Calculation", calculate_all_scores, app, force=True)
+
+    # 16. Multiyear Breakout Scanner
+    run_job("16. Multiyear Breakout Scanner", refresh_multiyear_breakout_task, app)
 
     print("\n" + "=" * 65)
     print("                    ALL JOBS EXECUTION SUMMARY")

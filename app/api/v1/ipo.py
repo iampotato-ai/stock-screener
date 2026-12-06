@@ -131,3 +131,54 @@ if os.environ.get('FLASK_ENV') == 'development':
         except Exception as e:
             current_app.logger.error(f"Error in debug NSE IPO: {e}")
             return jsonify(error=str(e)), 500
+
+
+@api_bp.route('/ipo/base-listings', methods=['GET'])
+def get_ipo_base_listings():
+    """
+    Get IPO base stage-grouped listings.
+    Query parameters:
+    - stage: filter by stage (Forming, Fresh Breakout, Climbing, Played Out, all)
+    - sector: filter by sector
+    - min_rs: minimum RS rating (0-99)
+    - exchange: filter by exchange (NSE, BSE, all)
+    """
+    stage_param = request.args.get('stage', 'all').strip()
+    sector_param = request.args.get('sector', 'all').strip()
+    min_rs = request.args.get('min_rs', '').strip()
+    exchange_param = request.args.get('exchange', 'all').strip()
+
+    try:
+        result = ipo_service.get_ipo_base_listings(
+            stage_param=stage_param,
+            sector_param=sector_param,
+            min_rs=int(min_rs) if min_rs.isdigit() else None,
+            exchange_param=exchange_param
+        )
+        return jsonify(
+            success=True,
+            stages=result["stages"],
+            total=result["total"],
+            stage_counts=result["stage_counts"],
+        )
+    except Exception as e:
+        current_app.logger.error(f"Error getting IPO base listings: {e}")
+        return jsonify(error=str(e)), 500
+
+
+@api_bp.route('/ipo/rotation-scatter', methods=['GET'])
+def get_ipo_rotation_scatter():
+    """
+    Get IPO sector rotation scatter data for the RRG chart.
+    """
+    try:
+        result = ipo_service.get_ipo_rotation_scatter()
+        return jsonify(
+            success=True,
+            scatter_data=result["scatter_data"],
+            total_sectors=result["total_sectors"],
+        )
+    except Exception as e:
+        current_app.logger.error(f"Error getting IPO rotation scatter: {e}")
+        return jsonify(error=str(e)), 500
+

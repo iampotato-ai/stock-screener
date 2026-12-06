@@ -167,6 +167,17 @@ class FundamentalAnalyzer:
                 details['criteria_not_met'].append(f'High Promoter Pledge ({promoter_pledge:.1f}%)')
                 details['points_breakdown']['no_pledge'] = 0
 
+            details['metrics'] = {
+                'revenue_growth_yoy': revenue_growth,
+                'profit_growth_yoy': profit_growth,
+                'roce': roce,
+                'roe': roe,
+                'debt_to_equity': debt_to_equity,
+                'operating_cash_flow': operating_cash_flow,
+                'promoter_holding_pct': promoter_holding,
+                'promoter_pledged_pct': promoter_pledge,
+            }
+
             # Ensure score doesn't exceed maximum
             score = min(score, 25)
 

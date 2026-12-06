@@ -81,6 +81,10 @@ def create_app(config_name=None, overrides=None):
     def index():
         return render_template('index.html')
 
+    @app.route('/chart')
+    def chart_page():
+        return render_template('chart.html')
+
     # Register error handlers
     register_error_handlers(app)
 
