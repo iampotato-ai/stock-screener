@@ -18,26 +18,42 @@
   const API_BASE = '/api/v1/chart';
 
   // ─── Timeframe mapping ────────────────────────────────────────
-  // Vela timeframes are strings like '1', '5', '15', '60', '240', '1D', '1W', '1M'
-  // Our backend uses Yahoo-style intervals: '1d', '1wk', '1mo'
+  // Supports both Vela numeric strings and MomentumScan timeframe labels
   const TIMEFRAME_MAP = {
-    '1D': '1d',
-    'D':  '1d',
-    '1W': '1wk',
-    'W':  '1wk',
-    '1M': '1mo',
-    'M':  '1mo',
+    '1m':  '1m',
+    '1':   '1m',
+    '5m':  '5m',
+    '5':   '5m',
+    '15m': '15m',
+    '15':  '15m',
+    '1h':  '1h',
+    '60':  '1h',
+    '1D':  '1d',
+    'D':   '1d',
+    '1W':  '1wk',
+    'W':   '1wk',
+    '1M':  '1mo',
+    'M':   '1mo',
   };
+
+  const INTRADAY_INTERVALS = new Set(['1m', '5m', '15m', '1h']);
 
   // ─── Date helpers ─────────────────────────────────────────────
 
   /**
-   * Convert YYYY-MM-DD date string to epoch milliseconds (UTC midnight).
+   * Convert YYYY-MM-DD date string, ISO timestamp, or epoch number to epoch milliseconds.
    */
-  function dateToEpochMs(dateStr) {
-    if (!dateStr) return 0;
-    // Parse as UTC to avoid timezone shifts
-    const parts = dateStr.split('-');
+  function dateToEpochMs(timeVal) {
+    if (typeof timeVal === 'number' && Number.isFinite(timeVal)) {
+      return timeVal < 1e12 ? timeVal * 1000 : timeVal;
+    }
+    if (!timeVal) return 0;
+    const str = String(timeVal);
+    if (str.includes('T')) {
+      const parsed = Date.parse(str);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+    const parts = str.split('-');
     return Date.UTC(
       parseInt(parts[0], 10),
       parseInt(parts[1], 10) - 1,
@@ -59,7 +75,10 @@
   /**
    * Determine the best Yahoo-style range string to cover a given epoch-ms window.
    */
-  function rangeFromEpochs(fromMs, toMs) {
+  function rangeFromEpochs(fromMs, toMs, interval = '1d') {
+    if (interval === '1m') return '5d';
+    if (interval === '5m' || interval === '15m') return '1mo';
+    if (interval === '1h') return '3mo';
     if (!fromMs) return '2y';  // default: plenty of history
     const now = Date.now();
     const spanMs = (toMs || now) - fromMs;
@@ -153,7 +172,7 @@
         name: 'nse',
         displayName: 'NSE India',
         description: 'National Stock Exchange of India — via MomentumScan',
-        timeframes: ['1D', '1W', '1M'],
+        timeframes: ['1m', '5m', '15m', '1h', '1D', '1W', '1M'],
         capabilities: {
           search: true,
           live: true,
@@ -165,19 +184,21 @@
      * Fetch OHLCV bars for a given ticker and timeframe.
      *
      * @param {string} ticker     — Symbol without provider prefix (e.g. "RELIANCE")
-     * @param {string} timeframe  — Vela timeframe string (e.g. "1D", "1W", "1M")
+     * @param {string} timeframe  — Vela timeframe string (e.g. "1m", "15m", "1D", "1W", "1M")
      * @param {object} range      — { from?, to?, limit?, session? } epoch ms
      * @returns {Promise<Array<{time: number, open: number, high: number, low: number, close: number, volume?: number}>>}
      */
     async getBars(ticker, timeframe, range = {}) {
       const interval = TIMEFRAME_MAP[timeframe] || '1d';
-      const yahooRange = rangeFromEpochs(range.from, range.to);
+      const yahooRange = rangeFromEpochs(range.from, range.to, interval);
 
       let url = `${API_BASE}/ohlcv/${encodeURIComponent(ticker)}?range=${yahooRange}&interval=${interval}`;
 
-      // If epoch-ms from/to are provided, pass them for more precise filtering
-      if (range.from) url += `&from_ms=${range.from}`;
-      if (range.to) url += `&to_ms=${range.to}`;
+      // Pass epoch-ms pagination only for daily+ where range spans full history
+      if (!INTRADAY_INTERVALS.has(interval)) {
+        if (range.from) url += `&from_ms=${range.from}`;
+        if (range.to) url += `&to_ms=${range.to}`;
+      }
 
       try {
         const res = await fetch(url);

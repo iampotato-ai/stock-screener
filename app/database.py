@@ -1279,7 +1279,7 @@ def get_nse_symbols() -> list[str]:
 def get_nse_symbols_by_marketcap(min_marketcap_inr: int = 10_000_000_000) -> list[str]:
     """
     Returns NSE symbols filtered by market cap (in INR).
-    Default: > ₹10,000 Cr (10B INR = 10,000,000,000).
+    Default: >= ₹1,000 Cr (10B INR = 10,000,000,000 INR).
     Reads from the `market_cap_cache` table. If the cache is empty,
     falls back to `get_nse_symbols()`.
     """

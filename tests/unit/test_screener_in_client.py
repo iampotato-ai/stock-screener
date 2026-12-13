@@ -418,6 +418,87 @@ class TestScreenerInClientNetwork:
 
         assert data is None
 
+
+class TestScreenerExtendedParsing:
+    """Tests for YoY growth row filtering and profile/document extraction."""
+
+    def setup_method(self):
+        self.client = ScreenerInClient()
+
+    def test_quarterly_results_ignores_yoy_growth_row(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <section id="quarters">
+          <table>
+            <thead>
+              <tr><th></th><th>Dec 2025</th><th>Mar 2026</th><th>Jun 2026</th><th>Sep 2026</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Sales+</td><td>480</td><td>520</td><td>547</td><td>647</td></tr>
+              <tr><td>YoY Sales growth</td><td>10%</td><td>12%</td><td>13%</td><td>23%</td></tr>
+              <tr><td>OPM %</td><td>25%</td><td>26%</td><td>26%</td><td>28%</td></tr>
+              <tr><td>Net Profit+</td><td>58</td><td>65</td><td>71</td><td>96</td></tr>
+              <tr><td>EPS in Rs</td><td>2.80</td><td>3.10</td><td>3.36</td><td>4.52</td></tr>
+            </tbody>
+          </table>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        quarters = self.client._parse_quarterly_results(soup)
+        assert len(quarters) == 4
+        assert quarters[-1]['quarter'] == 'Sep 2026'
+        assert quarters[-1]['revenue'] == 647.0
+        assert quarters[-2]['revenue'] == 547.0
+
+    def test_parse_company_profile_and_docs(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <div class="company-profile">
+          <div class="about"><p>Incorporated in 1999, Sai Life Sciences Ltd executes CDMO contracts<sup><a href="#">[1]</a></sup></p></div>
+        </div>
+        <section id="peers">
+          <p class="sub">Sector: <a href="/s/pharma">Pharmaceuticals &amp; Biotechnology</a> Industry: <a href="/i/cdmo">Pharmaceuticals</a></p>
+        </section>
+        <section id="documents">
+          <div class="documents">
+            <h3>Announcements</h3>
+            <ul class="list-links">
+              <li><a href="https://bse.example/all/corp-announcements/">All</a></li>
+              <li><a href="https://bse.example/block14.pdf">Commencement Of Production Block
+                <div class="ink-600 smaller"><time datetime="2026-12-01T14:59:53+05:30">1 Dec</time> - Block PB#14 commissioned at Bidar.</div>
+              </a></li>
+            </ul>
+          </div>
+          <div class="documents concalls">
+            <h3>Concalls</h3>
+            <ul>
+              <li>
+                <div>Nov 2026</div>
+                <a href="https://bse.example/tr.pdf">Transcript</a>
+                <a href="https://bse.example/ppt.pdf">PPT</a>
+                <button data-url="/concalls/summary/999/">AI Summary</button>
+              </li>
+            </ul>
+          </div>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        parsed = self.client._parse_company_profile_and_docs(soup)
+        assert '[1]' not in parsed['about']
+        assert 'Sai Life Sciences Ltd' in parsed['about']
+        assert parsed['sector'] == 'Pharmaceuticals & Biotechnology'
+        assert parsed['industry'] == 'Pharmaceuticals'
+        assert len(parsed['announcements']) == 1
+        assert parsed['announcements'][0]['date_iso'] == '2026-12-01'
+        assert 'Block PB#14' in parsed['announcements'][0]['summary']
+        assert len(parsed['concalls']) == 1
+        assert parsed['concalls'][0]['quarter'] == 'Nov 2026'
+        assert parsed['concalls'][0]['summary_url'] == 'https://www.screener.in/concalls/summary/999/'
+
     @patch('app.services.screener_in_client.requests.get')
     def test_timeout_handling(self, mock_get):
         """Should handle request timeouts gracefully."""
@@ -428,6 +509,87 @@ class TestScreenerInClientNetwork:
         data = client.fetch_company_data('SLOW')
 
         assert data is None
+
+
+class TestScreenerExtendedParsing:
+    """Tests for YoY growth row filtering and profile/document extraction."""
+
+    def setup_method(self):
+        self.client = ScreenerInClient()
+
+    def test_quarterly_results_ignores_yoy_growth_row(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <section id="quarters">
+          <table>
+            <thead>
+              <tr><th></th><th>Dec 2025</th><th>Mar 2026</th><th>Jun 2026</th><th>Sep 2026</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Sales+</td><td>480</td><td>520</td><td>547</td><td>647</td></tr>
+              <tr><td>YoY Sales growth</td><td>10%</td><td>12%</td><td>13%</td><td>23%</td></tr>
+              <tr><td>OPM %</td><td>25%</td><td>26%</td><td>26%</td><td>28%</td></tr>
+              <tr><td>Net Profit+</td><td>58</td><td>65</td><td>71</td><td>96</td></tr>
+              <tr><td>EPS in Rs</td><td>2.80</td><td>3.10</td><td>3.36</td><td>4.52</td></tr>
+            </tbody>
+          </table>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        quarters = self.client._parse_quarterly_results(soup)
+        assert len(quarters) == 4
+        assert quarters[-1]['quarter'] == 'Sep 2026'
+        assert quarters[-1]['revenue'] == 647.0
+        assert quarters[-2]['revenue'] == 547.0
+
+    def test_parse_company_profile_and_docs(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <div class="company-profile">
+          <div class="about"><p>Incorporated in 1999, Sai Life Sciences Ltd executes CDMO contracts<sup><a href="#">[1]</a></sup></p></div>
+        </div>
+        <section id="peers">
+          <p class="sub">Sector: <a href="/s/pharma">Pharmaceuticals &amp; Biotechnology</a> Industry: <a href="/i/cdmo">Pharmaceuticals</a></p>
+        </section>
+        <section id="documents">
+          <div class="documents">
+            <h3>Announcements</h3>
+            <ul class="list-links">
+              <li><a href="https://bse.example/all/corp-announcements/">All</a></li>
+              <li><a href="https://bse.example/block14.pdf">Commencement Of Production Block
+                <div class="ink-600 smaller"><time datetime="2026-12-01T14:59:53+05:30">1 Dec</time> - Block PB#14 commissioned at Bidar.</div>
+              </a></li>
+            </ul>
+          </div>
+          <div class="documents concalls">
+            <h3>Concalls</h3>
+            <ul>
+              <li>
+                <div>Nov 2026</div>
+                <a href="https://bse.example/tr.pdf">Transcript</a>
+                <a href="https://bse.example/ppt.pdf">PPT</a>
+                <button data-url="/concalls/summary/999/">AI Summary</button>
+              </li>
+            </ul>
+          </div>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        parsed = self.client._parse_company_profile_and_docs(soup)
+        assert '[1]' not in parsed['about']
+        assert 'Sai Life Sciences Ltd' in parsed['about']
+        assert parsed['sector'] == 'Pharmaceuticals & Biotechnology'
+        assert parsed['industry'] == 'Pharmaceuticals'
+        assert len(parsed['announcements']) == 1
+        assert parsed['announcements'][0]['date_iso'] == '2026-12-01'
+        assert 'Block PB#14' in parsed['announcements'][0]['summary']
+        assert len(parsed['concalls']) == 1
+        assert parsed['concalls'][0]['quarter'] == 'Nov 2026'
+        assert parsed['concalls'][0]['summary_url'] == 'https://www.screener.in/concalls/summary/999/'
 
     @patch('app.services.screener_in_client.requests.get')
     def test_empty_html_ignored(self, mock_get):
@@ -441,3 +603,84 @@ class TestScreenerInClientNetwork:
         data = client.fetch_company_data('EMPTY')
 
         assert data is None
+
+
+class TestScreenerExtendedParsing:
+    """Tests for YoY growth row filtering and profile/document extraction."""
+
+    def setup_method(self):
+        self.client = ScreenerInClient()
+
+    def test_quarterly_results_ignores_yoy_growth_row(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <section id="quarters">
+          <table>
+            <thead>
+              <tr><th></th><th>Dec 2025</th><th>Mar 2026</th><th>Jun 2026</th><th>Sep 2026</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Sales+</td><td>480</td><td>520</td><td>547</td><td>647</td></tr>
+              <tr><td>YoY Sales growth</td><td>10%</td><td>12%</td><td>13%</td><td>23%</td></tr>
+              <tr><td>OPM %</td><td>25%</td><td>26%</td><td>26%</td><td>28%</td></tr>
+              <tr><td>Net Profit+</td><td>58</td><td>65</td><td>71</td><td>96</td></tr>
+              <tr><td>EPS in Rs</td><td>2.80</td><td>3.10</td><td>3.36</td><td>4.52</td></tr>
+            </tbody>
+          </table>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        quarters = self.client._parse_quarterly_results(soup)
+        assert len(quarters) == 4
+        assert quarters[-1]['quarter'] == 'Sep 2026'
+        assert quarters[-1]['revenue'] == 647.0
+        assert quarters[-2]['revenue'] == 547.0
+
+    def test_parse_company_profile_and_docs(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <div class="company-profile">
+          <div class="about"><p>Incorporated in 1999, Sai Life Sciences Ltd executes CDMO contracts<sup><a href="#">[1]</a></sup></p></div>
+        </div>
+        <section id="peers">
+          <p class="sub">Sector: <a href="/s/pharma">Pharmaceuticals &amp; Biotechnology</a> Industry: <a href="/i/cdmo">Pharmaceuticals</a></p>
+        </section>
+        <section id="documents">
+          <div class="documents">
+            <h3>Announcements</h3>
+            <ul class="list-links">
+              <li><a href="https://bse.example/all/corp-announcements/">All</a></li>
+              <li><a href="https://bse.example/block14.pdf">Commencement Of Production Block
+                <div class="ink-600 smaller"><time datetime="2026-12-01T14:59:53+05:30">1 Dec</time> - Block PB#14 commissioned at Bidar.</div>
+              </a></li>
+            </ul>
+          </div>
+          <div class="documents concalls">
+            <h3>Concalls</h3>
+            <ul>
+              <li>
+                <div>Nov 2026</div>
+                <a href="https://bse.example/tr.pdf">Transcript</a>
+                <a href="https://bse.example/ppt.pdf">PPT</a>
+                <button data-url="/concalls/summary/999/">AI Summary</button>
+              </li>
+            </ul>
+          </div>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        parsed = self.client._parse_company_profile_and_docs(soup)
+        assert '[1]' not in parsed['about']
+        assert 'Sai Life Sciences Ltd' in parsed['about']
+        assert parsed['sector'] == 'Pharmaceuticals & Biotechnology'
+        assert parsed['industry'] == 'Pharmaceuticals'
+        assert len(parsed['announcements']) == 1
+        assert parsed['announcements'][0]['date_iso'] == '2026-12-01'
+        assert 'Block PB#14' in parsed['announcements'][0]['summary']
+        assert len(parsed['concalls']) == 1
+        assert parsed['concalls'][0]['quarter'] == 'Nov 2026'
+        assert parsed['concalls'][0]['summary_url'] == 'https://www.screener.in/concalls/summary/999/'

@@ -121,13 +121,7 @@ a:focus-visible {
   line-height: 1.45;
 }
 
-/* Stage-specific border colors to match Chart.js mapping */
-.stage-card-1 { border-left: 3px solid var(--accent-amber, #f59e0b); }
-.stage-card-2 { border-left: 3px solid var(--accent-green, #10b981); }
-.stage-card-3 { border-left: 3px solid var(--accent-purple, #8b5cf6); }
-.stage-card-4 { border-left: 3px solid var(--accent-red, #ef4444); }
-.stage-card-unknown { border-left: 3px solid var(--color-text-muted, #64748b); }
-
+/* Stage-specific accent dots and counts (no side-stripe borders) */
 .stage-card-1 .stage-card-count { color: var(--accent-amber, #f59e0b); }
 .stage-card-2 .stage-card-count { color: var(--accent-green, #10b981); }
 .stage-card-3 .stage-card-count { color: var(--accent-purple, #8b5cf6); }

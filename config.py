@@ -129,7 +129,7 @@ class Config:
 
     # Multiyear Breakout scanner configuration
     ENABLE_MULTIYEAR_BREAKOUT = os.environ.get('ENABLE_MULTIYEAR_BREAKOUT', 'True').lower() == 'true'
-    MULTIYEAR_BREAKOUT_MIN_BASE_YEARS = int(os.environ.get('MULTIYEAR_BREAKOUT_MIN_BASE_YEARS', '5'))
+    MULTIYEAR_BREAKOUT_MIN_BASE_YEARS = int(os.environ.get('MULTIYEAR_BREAKOUT_MIN_BASE_YEARS', '3'))
     MULTIYEAR_BREAKOUT_WINDOW_DAYS = int(os.environ.get('MULTIYEAR_BREAKOUT_WINDOW_DAYS', '10'))
 
     @staticmethod

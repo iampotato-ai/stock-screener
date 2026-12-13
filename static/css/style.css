@@ -5001,13 +5001,16 @@ position: fixed;
     box-shadow: -10px 0 40px rgba(0, 0, 0, 0.6);
     z-index: 9999;
     transform: translateX(100%);
-    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    visibility: hidden;
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.4s;
     display: flex;
     flex-direction: column;
 }
 
 .trade-drawer.open {
 transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s;
 }
 
 .drawer-header {
@@ -10156,18 +10159,7 @@ height: 4px;
 
 /* Primary group: regime gauge + adjacent A/D metric */
 
-.breadth-bar .market-pulse {
-/* Give the gauge its own breathing room on the right */
-  margin-right: 0.25rem;
-}
-
-/* Regime pulse is the hero — larger hit area, mild background tint */
-
-#market-pulse.market-pulse {
-background: rgba(255, 255, 255, 0.02);
-  border-radius: var(--radius-lg);
-  padding: 0.25rem 0.5rem;
-}
+/* Market Pulse hero card styling moved to market-pulse.css & dashboard.css */
 
 /* A/D Ratio is the most actionable secondary metric — bump value size */
 
@@ -10209,80 +10201,7 @@ font-size: 0.7rem;
 padding-left: 0.5rem;
 }
 
-/* ═══════════════════════════════════════════════════════════════
-
-   ALERT LOG — AUTO-COLLAPSE WHEN EMPTY
-
-   When no real alerts exist (only the empty-state placeholder),
-
-   the panel collapses to its header bar, giving the heatmap
-
-   full-width. The panel expands when alerts are added via JS
-
-   adding the .has-alerts class to #alert-log-panel.
-
-   ═══════════════════════════════════════════════════════════════ */
-
-/* Default: collapsed state (no alerts yet) */
-
-#alert-log-panel:not(.has-alerts) {
-padding-bottom: 0.75rem !important;
-}
-
-#alert-log-panel:not(.has-alerts) #alert-log-body {
-max-height: 0 !important;
-  min-height: 0 !important; /* overrides inline 6.25rem minimum height */
-  overflow: hidden !important;
-  margin-top: 0 !important;
-  padding: 0 !important;
-  opacity: 0;
-  pointer-events: none;
-  transition: max-height 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
-}
-
-/* Expanded state (has-alerts class added by JS) */
-
-#alert-log-panel.has-alerts #alert-log-body {
-max-height: 380px !important;
-  opacity: 1;
-  transition: max-height 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease 0.05s;
-}
-
-/* When collapsed, the sidebar auto-adjusts and heatmap fills space */
-
-#alert-log-panel:not(.has-alerts) ~ .dashboard-workspace-grid,
-
-.dashboard-workspace-grid:has(#alert-log-panel:not(.has-alerts)) {
-/* The grid rebalances naturally when the sidebar is smaller */
-}
-
-/* Collapsed header style: subtle affordance that alerts are monitored */
-
-#alert-log-panel:not(.has-alerts) .alert-log-header {
-border-bottom: none !important;
-  margin-bottom: 0 !important;
-  padding-bottom: 0 !important;
-}
-
-/* Pulse animation on the alert count badge when empty */
-
-#alert-log-panel:not(.has-alerts) #alert-log-count {
-opacity: 0.4;
-}
-
-/* Collapse toggle chevron on the header */
-
-.alert-log-header::after {
-content: '▾';
-  font-size: 0.7rem;
-  color: var(--color-text-muted);
-  margin-left: auto;
-  transition: transform 0.25s ease;
-}
-
-#alert-log-panel.has-alerts .alert-log-header::after {
-transform: rotate(180deg);
-}
+/* Alert Log layout handled cleanly in dashboard.css */
 
 /* ═══════════════════════════════════════════════════════════════
 
@@ -10771,122 +10690,7 @@ opacity: 1;
     background: rgba(15, 23, 42, 0.2) !important;
 }
 
-/* ==========================================================================
-   Bull Snort Screener Polishing Styles
-   ========================================================================== */
-.bull-snort-workspace-wrapper {
-    padding: 1.5rem !important;
-}
-
-.bull-snort-header-section {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    padding-bottom: 1.25rem;
-    margin-bottom: 0.5rem;
-}
-
-.bull-snort-header-title {
-    font-family: 'Cabinet Grotesk', 'Outfit', sans-serif !important;
-    font-size: 1.45rem !important;
-    font-weight: 800 !important;
-    color: var(--color-text-primary);
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-}
-
-.bull-snort-header-subtitle {
-    font-size: 0.8rem;
-    color: var(--color-text-secondary);
-    margin-top: 0.25rem;
-}
-
-/* Parameters Bar */
-.bull-snort-params-bar {
-    background: rgba(15, 23, 42, 0.35) !important;
-    border: 1px solid rgba(255, 255, 255, 0.05) !important;
-    border-radius: var(--radius-md, 10px) !important;
-    padding: 0.75rem 1rem !important;
-    margin-bottom: 1rem;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.25rem;
-    align-items: center;
-}
-
-.bull-snort-param-label {
-    font-size: 0.76rem !important;
-    color: var(--color-text-secondary) !important;
-    font-weight: 600 !important;
-}
-
-/* Dropdowns / Inputs */
-.bull-snort-select {
-    background: rgba(15, 23, 42, 0.6) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    color: var(--color-text-primary);
-    border-radius: var(--radius-sm, 7px);
-    padding: 0.45rem 0.85rem;
-    font-size: 0.8rem;
-    outline: none;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-.bull-snort-select:hover {
-    border-color: rgba(255, 255, 255, 0.2);
-}
-.bull-snort-select:focus {
-    border-color: var(--accent-blue);
-    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
-}
-
-.bull-snort-input {
-    background: rgba(15, 23, 42, 0.6) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    color: var(--color-text-primary) !important;
-    border-radius: var(--radius-sm, 7px) !important;
-    padding: 0.4rem 0.6rem !important;
-    font-size: 0.8rem !important;
-    font-weight: 600 !important;
-    text-align: center;
-    outline: none;
-    transition: all 0.2s ease;
-}
-.bull-snort-input:hover {
-    border-color: rgba(255, 255, 255, 0.2) !important;
-}
-.bull-snort-input:focus {
-    border-color: var(--accent-blue, #3b82f6) !important;
-    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
-}
-
-/* Run Screen button */
-.bull-snort-run-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: rgba(59, 130, 246, 0.12) !important;
-    border: 1px solid rgba(59, 130, 246, 0.3) !important;
-    color: #60a5fa !important;
-    padding: 0.5rem 1.25rem !important;
-    border-radius: var(--radius-md, 8px) !important;
-    font-weight: 600 !important;
-    cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.1);
-}
-.bull-snort-run-btn:hover {
-    background: rgba(59, 130, 246, 0.2) !important;
-    border-color: rgba(59, 130, 246, 0.5) !important;
-    color: #fff !important;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgba(59, 130, 246, 0.25), 0 0 8px rgba(59, 130, 246, 0.15);
-}
-.bull-snort-run-btn:active {
-    transform: translateY(0);
-}
+/* (Bull Snort Screener Styles moved cleanly to static/css/bull_snort.css) */
 
 /* ==========================================================================
    REVIEW COMMENT FIXES
@@ -11192,48 +10996,11 @@ opacity: 1;
   color: var(--color-m-blue-dark, #1c69d4);
 }
 
-/* Regime Score Gauges Break bounds */
-#market-pulse.market-pulse {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.01), rgba(255, 255, 255, 0.04)) !important;
-  border-radius: var(--radius-lg) !important;
-  padding: 0.5rem 0.75rem !important;
-  width: clamp(120px, 10vw, 144px) !important;
-  height: clamp(120px, 10vw, 144px) !important;
-  margin-top: -10px !important;
-  margin-bottom: -10px !important;
-  display: flex;
-  align-items: center;
-  position: relative;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
-  z-index: 10;
-  transition: all 0.3s ease;
-  border: 1px solid rgba(255, 255, 255, 0.05) !important;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
+/* Market Pulse sizing handled in market-pulse.css & dashboard.css */
 
-/* Glowing ring keyed to status */
+/* Static subtle ring indicator (no infinite glow loop) */
 .market-pulse-glow-ring {
-  position: absolute;
-  inset: -1px;
-  border-radius: var(--radius-lg);
-  border: 1.5px solid var(--color-accent, #F59E0B);
-  opacity: 0.65;
-  pointer-events: none;
-  z-index: 1;
-  animation: regime-pulse 3s infinite ease-in-out;
-  transition: border-color 0.5s ease;
-}
-
-@keyframes regime-pulse {
-  0%, 100% {
-    box-shadow: 0 0 4px var(--color-accent, #F59E0B), inset 0 0 4px var(--color-accent, #F59E0B);
-    opacity: 0.55;
-  }
-  50% {
-    box-shadow: 0 0 16px var(--color-accent, #F59E0B), inset 0 0 8px var(--color-accent, #F59E0B);
-    opacity: 0.85;
-  }
+  display: none;
 }
 
 /* Refresh Timestamp Pulse dot */
@@ -11507,180 +11274,4 @@ opacity: 1;
     border: 1px solid rgba(239, 68, 68, 0.25) !important;
 }
 
-/* -------------------------------------------------------------
- * MULTIYEAR BREAKOUT SCANNER STYLES
- * ------------------------------------------------------------- */
-.myb-workspace-wrapper {
-  padding: var(--space-4, 1rem);
-  border-radius: var(--radius-lg, 12px);
-  background: var(--panel-bg, rgba(15, 23, 42, 0.65));
-  border: 1px solid var(--panel-border, rgba(255, 255, 255, 0.08));
-  box-shadow: var(--shadow-premium, 0 8px 32px rgba(0, 0, 0, 0.3));
-}
-
-.myb-header-section {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--space-3, 0.75rem);
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.myb-header-title {
-  font-family: var(--font-heading);
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  letter-spacing: -0.01em;
-}
-
-.myb-header-subtitle {
-  font-family: var(--font-body);
-  font-size: 0.8rem;
-  color: var(--color-text-secondary);
-  margin-top: 2px;
-}
-
-.myb-params-bar {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.65rem 1rem;
-  border-radius: var(--radius-md, 8px);
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.myb-param-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-
-.myb-select {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-sm, 6px);
-  color: var(--color-text-primary);
-  padding: 4px 8px;
-  font-size: 0.8rem;
-  cursor: pointer;
-  outline: none;
-}
-
-.myb-select option {
-  background: #0f172a;
-  color: #fff;
-}
-
-.myb-run-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: linear-gradient(135deg, #10b981, #059669);
-  border: none;
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.82rem;
-  padding: 6px 14px;
-  border-radius: var(--radius-sm, 6px);
-  cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
-}
-
-.myb-run-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #059669, #047857);
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
-  transform: translateY(-1px);
-}
-
-.myb-run-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.myb-symbol-pill {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgba(59, 130, 246, 0.1);
-  border: 1px solid rgba(59, 130, 246, 0.25);
-  color: #60a5fa;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.myb-symbol-pill:hover {
-  background: rgba(59, 130, 246, 0.2);
-  border-color: rgba(59, 130, 246, 0.5);
-  color: #93c5fd;
-}
-
-.myb-vol-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-
-.myb-vol-badge.confirmed {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.myb-vol-badge.unconfirmed {
-  background: rgba(148, 163, 184, 0.1);
-  color: #94a3b8;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-}
-
-.myb-base-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-family: var(--font-mono);
-}
-
-.myb-base-normal {
-  background: rgba(16, 185, 129, 0.12);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.25);
-}
-
-.myb-base-high {
-  background: rgba(139, 92, 246, 0.15);
-  color: #a78bfa;
-  border: 1px solid rgba(139, 92, 246, 0.3);
-  box-shadow: 0 0 8px rgba(139, 92, 246, 0.2);
-}
-
-.myb-base-extreme {
-  background: linear-gradient(135deg, rgba(236, 72, 153, 0.2), rgba(168, 85, 247, 0.2));
-  color: #f472b6;
-  border: 1px solid rgba(236, 72, 153, 0.4);
-  box-shadow: 0 0 12px rgba(236, 72, 153, 0.25);
-}
-
-.myb-table-row {
-  transition: background-color 0.15s ease;
-}
-
-.myb-table-row:hover {
-  background: rgba(255, 255, 255, 0.04) !important;
-}
-
-
-
-
-
-
+/* (Multiyear Breakout Styles moved cleanly to static/css/multiyear_breakout.css) */

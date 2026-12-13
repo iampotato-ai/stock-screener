@@ -291,7 +291,7 @@ def analyze_biases(entries: List[Dict[str, Any]]) -> Dict[str, Any]:
             'summary': '',
         }
 
-    closed = [e for e in entries if str(e.get('status', '')).lower() == 'closed']
+    closed = [e for e in entries if str(e.get('status', '')).lower() not in ('', 'open') and e.get('pnl') is not None]
 
     # ── Compute biases ────────────────────────────────────────────────────────
     disp = compute_disposition_effect(closed)

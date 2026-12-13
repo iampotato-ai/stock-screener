@@ -9,7 +9,14 @@ import logging
 from flask import jsonify, request, render_template
 
 from . import api_bp
-from app.services.chart_service import get_ohlcv, compute_indicators, compare_symbols, get_live_quote
+from app.services.chart_service import (
+    get_ohlcv,
+    compute_indicators,
+    compare_symbols,
+    get_live_quote,
+    get_benchmark_ohlcv,
+    get_chart_research_bundle,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +42,7 @@ def chart_ohlcv(symbol):
 
     # Validate
     valid_ranges = {'5d', '1mo', '3mo', '6mo', '1y', '2y', '5y', 'max'}
-    valid_intervals = {'1d', '1wk', '1mo'}
+    valid_intervals = {'1m', '5m', '15m', '1h', '1d', '1wk', '1mo'}
 
     if range_str not in valid_ranges:
         return jsonify({'error': f'Invalid range: {range_str}'}), 400
@@ -56,15 +63,17 @@ def chart_ohlcv(symbol):
     if from_ms is not None or to_ms is not None:
         import datetime
 
-        def _date_to_epoch_ms(date_str):
-            parts = date_str.split('-')
+        def _bar_to_epoch_ms(bar_time):
+            if isinstance(bar_time, (int, float)):
+                return int(bar_time * 1000) if bar_time < 1e12 else int(bar_time)
+            parts = str(bar_time).split('-')
             dt = datetime.datetime(int(parts[0]), int(parts[1]), int(parts[2]))
             return int(dt.timestamp() * 1000)
 
         if from_ms is not None:
-            ohlcv = [bar for bar in ohlcv if _date_to_epoch_ms(bar['time']) >= from_ms]
+            ohlcv = [bar for bar in ohlcv if _bar_to_epoch_ms(bar['time']) >= from_ms]
         if to_ms is not None:
-            ohlcv = [bar for bar in ohlcv if _date_to_epoch_ms(bar['time']) <= to_ms]
+            ohlcv = [bar for bar in ohlcv if _bar_to_epoch_ms(bar['time']) <= to_ms]
 
     # Compute indicators if requested
     indicators = {}
@@ -227,3 +236,31 @@ def chart_symbols():
         logger.error("Error loading symbol list: %s", e)
 
     return jsonify({'symbols': symbols})
+
+
+@api_bp.route('/chart/benchmark', methods=['GET'])
+def chart_benchmark():
+    """
+    GET /api/v1/chart/benchmark?symbol=CNXSMALLCAP&range=6mo
+    Returns compact OHLCV series + latest quote summary for the top benchmark strip.
+    """
+    bench = request.args.get('symbol', 'CNXSMALLCAP').strip().upper()
+    range_str = request.args.get('range', '6mo').strip()
+    valid_ranges = {'1mo', '3mo', '6mo', '1y', '2y'}
+    if range_str not in valid_ranges:
+        range_str = '6mo'
+
+    data = get_benchmark_ohlcv(bench, range_str=range_str)
+    return jsonify(data)
+
+
+@api_bp.route('/chart/research/<symbol>', methods=['GET'])
+def chart_research(symbol):
+    """
+    GET /api/v1/chart/research/<symbol>?include_ai=false
+    Returns company bio, RS/stage scores, setup telemetry, 4Q financials matrix,
+    Management Trust score, Active Theme & Key Triggers, and chart timeline marks.
+    """
+    include_ai = request.args.get('include_ai', 'false').lower() in ('1', 'true', 'yes')
+    bundle = get_chart_research_bundle(symbol.upper(), include_ai=include_ai)
+    return jsonify(bundle)

@@ -233,3 +233,17 @@ class TestAnalyzeBiases:
         result = analyze_biases(trades)
         # Should not raise
         json.dumps(result, default=str)
+
+    def test_granular_closed_statuses_included_in_disposition(self):
+        """Trades with hit-t1 / stopped / manual-exit statuses count as closed in bias analysis."""
+        trades = [
+            {'id': 't1', 'ticker': 'INFY', 'status': 'hit-t1', 'entry': 100, 'stop': 90, 'qty': 10, 'pnl': 500, 'date': '2024-01-01', 'exitDate': '2024-01-10'},
+            {'id': 't2', 'ticker': 'TCS', 'status': 'stopped', 'entry': 100, 'stop': 90, 'qty': 10, 'pnl': -100, 'date': '2024-01-02', 'exitDate': '2024-01-20'},
+            {'id': 't3', 'ticker': 'RELIANCE', 'status': 'hit-t2', 'entry': 100, 'stop': 90, 'qty': 10, 'pnl': 800, 'date': '2024-01-05', 'exitDate': '2024-01-12'},
+            {'id': 't4', 'ticker': 'HDFCBANK', 'status': 'manual-exit', 'entry': 100, 'stop': 90, 'qty': 10, 'pnl': -200, 'date': '2024-01-06', 'exitDate': '2024-01-25'},
+            {'id': 't5', 'ticker': 'ICICIBANK', 'status': 'open', 'entry': 100, 'stop': 90, 'qty': 10, 'pnl': None, 'date': '2024-01-08'},
+        ]
+        result = analyze_biases(trades)
+        assert result['closed_trades'] == 4
+        assert result['bias_scores']['disposition_effect'] is not None
+        assert result['bias_scores']['disposition_severity'] in ('LOW', 'MODERATE', 'HIGH', 'N/A')

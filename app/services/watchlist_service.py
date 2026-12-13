@@ -1,7 +1,8 @@
 """
 Watchlist service for managing watchlist sections, items, and EP watchlist.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
+import time
 from typing import List, Dict, Any, Optional
 from app.extensions import db
 from app.models import WatchlistSection, WatchlistItem, EpWatchlist, EpFeature
@@ -95,54 +96,134 @@ class WatchlistService:
                 item.position = idx
         db.session.commit()
 
-    # EP Watchlist methods - replicating original logic from app.py
+    def _fetch_tv_quote_map(self) -> Dict[str, float]:
+        """Single-shot batch quote map across India equities to hydrate watchlist CMPs quickly."""
+        now_ts = time.time()
+        cached_map = getattr(self, "_tv_quote_map", None)
+        cached_ts = getattr(self, "_tv_quote_ts", 0.0)
+        if cached_map and (now_ts - cached_ts) < 120:
+            return cached_map
+
+        is_testing = False
+        try:
+            from flask import current_app
+            is_testing = bool(current_app and current_app.testing)
+        except Exception:
+            pass
+        if is_testing:
+            return {}
+
+        quote_map: Dict[str, float] = {}
+        try:
+            import requests
+            from flask import current_app
+            tv_url = (current_app.config.get("TRADINGVIEW_SCAN_URL") if current_app else None) or "https://scanner.tradingview.com/india/scan"
+            payload = {
+                "filter": [{"left": "exchange", "operation": "equal", "right": "NSE"}],
+                "options": {"lang": "en"},
+                "symbols": {"query": {"types": []}, "tickers": []},
+                "columns": ["name", "close"],
+                "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
+                "range": [0, 5000]
+            }
+            resp = requests.post(
+                tv_url,
+                json=payload,
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.tradingview.com/"},
+                timeout=4
+            )
+            if resp.status_code == 200:
+                for item in resp.json().get("data", []):
+                    cols = item.get("d", [])
+                    if len(cols) >= 2 and cols[0] and cols[1] is not None:
+                        quote_map[str(cols[0]).strip().upper()] = float(cols[1])
+        except Exception:
+            pass
+
+        if quote_map:
+            self._tv_quote_map = quote_map
+            self._tv_quote_ts = now_ts
+        return quote_map
+
     def get_active_ep_watchlist(self) -> List[Dict[str, Any]]:
-        """Get all active EP watchlist entries with original column set and current prices/gains."""
+        """Get all active EP watchlist entries with batch DB + TV quote lookup (<150ms)."""
         from app.models import DailyBar
         items = db.session.query(EpWatchlist).filter(EpWatchlist.status == 'ACTIVE').order_by(EpWatchlist.catalyst_date.desc()).all()
-        # Ensure we return only the expected columns in the dict format
         cols = [
             'id', 'symbol', 'exchange', 'catalyst_date', 'ep_type', 'status', 'trigger_type',
             'entry_price', 'stop_price', 'target_price', 'entry_date', 'days_on_watch', 'notes', 'ep_score',
-            'current_price', 'gain_pct'
+            'current_price', 'gain_pct', 'risk_pct'
         ]
-        
+        if not items:
+            return []
+
+        symbols = list({item.symbol for item in items if item.symbol})
+
+        # 1. Single batched DB query for latest DailyBar.close
+        db_close_map: Dict[str, float] = {}
+        try:
+            subq = db.session.query(
+                DailyBar.symbol, db.func.max(DailyBar.trade_date).label("max_dt")
+            ).filter(DailyBar.symbol.in_(symbols)).group_by(DailyBar.symbol).subquery()
+            for sym_b, cl_b in db.session.query(DailyBar.symbol, DailyBar.close).join(
+                subq, db.and_(DailyBar.symbol == subq.c.symbol, DailyBar.trade_date == subq.c.max_dt)
+            ).all():
+                if cl_b is not None:
+                    db_close_map[sym_b] = float(cl_b)
+        except Exception:
+            pass
+
+        # 2. Single batched TradingView quote snapshot when running outside unit tests
+        tv_close_map = self._fetch_tv_quote_map()
+
         result = []
         for item in items:
             d = item.to_dict()
-            
-            # Fetch latest price from Yahoo Finance
-            ticker_full = f"{item.symbol}.NS" if item.exchange == "NSE" else f"{item.symbol}.BO"
-            current_price = None
-            try:
-                from app.utils.technical import fetch_historical_prices
-                # Fetch recent historical prices (5d range) to get the latest close
-                history = fetch_historical_prices(ticker_full, range_str="5d")
-                if history:
-                    current_price = float(history[-1]["close"])
-            except Exception as e:
-                # Silent fallback to local database
-                pass
-            
-            # Fallback to local daily_bars if Yahoo Finance fetch fails
-            if current_price is None:
-                latest_bar = db.session.query(DailyBar.close).filter(DailyBar.symbol == item.symbol).order_by(DailyBar.trade_date.desc()).first()
-                current_price = latest_bar[0] if latest_bar else None
-            
-            # Calculate gain % if entry price or catalyst close exists
+            sym_u = (item.symbol or '').upper()
+            current_price = tv_close_map.get(sym_u) or db_close_map.get(item.symbol)
+
+            # Fallback to single-ticker Yahoo only for tiny uncached watchlists (e.g. unit tests)
+            if current_price is None and len(items) <= 5:
+                try:
+                    from app.utils.technical import fetch_historical_prices
+                    ticker_full = f"{item.symbol}.NS" if item.exchange == "NSE" else f"{item.symbol}.BO"
+                    history = fetch_historical_prices(ticker_full, range_str="5d")
+                    if history:
+                        current_price = float(history[-1]["close"])
+                except Exception:
+                    pass
+
             base_price = item.entry_price or item.catalyst_close
             gain_pct = None
             if base_price and base_price > 0 and current_price is not None:
                 gain_pct = round(((current_price - base_price) / base_price) * 100, 2)
-            
+
+            risk_pct = None
+            if item.stop_price and item.stop_price > 0 and current_price and current_price > 0:
+                risk_pct = round(((current_price - item.stop_price) / current_price) * 100, 2)
+
             d['entry_price'] = base_price
-            d['current_price'] = current_price
+            d['current_price'] = round(current_price, 2) if current_price is not None else None
             d['gain_pct'] = gain_pct
-            
-            # Filter dict keys to only include those in cols
-            filtered_d = {k: d.get(k) for k in cols}
-            result.append(filtered_d)
+            d['risk_pct'] = risk_pct
+
+            result.append({k: d.get(k) for k in cols})
         return result
+
+    def cleanup_stale_auto_watchlist(self, max_age_days: int = 14) -> int:
+        """Archive un-noted auto-queued watchlist rows older than max_age_days."""
+        cutoff_dt = (datetime.now() - timedelta(days=max_age_days)).date()
+        stale_items = db.session.query(EpWatchlist).filter(
+            EpWatchlist.status == 'ACTIVE',
+            db.or_(EpWatchlist.notes.is_(None), EpWatchlist.notes == ''),
+            db.or_(EpWatchlist.catalyst_date < cutoff_dt, EpWatchlist.days_on_watch >= max_age_days)
+        ).all()
+        now_dt = datetime.now()
+        for item in stale_items:
+            item.status = 'EXPIRED'
+            item.updated_at = now_dt
+        db.session.commit()
+        return len(stale_items)
 
 
     def add_to_ep_watchlist(self, symbol: str, exchange: str, stop_price: Any, notes: str) -> bool:

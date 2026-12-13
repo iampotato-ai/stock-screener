@@ -23,16 +23,19 @@ def get_ep_today():
     ep_type = request.args.get('ep_type', 'all').strip()
     confidence = request.args.get('confidence', 'all').strip()
     min_score_raw = request.args.get('min_score', '').strip()
-    min_score = float(min_score_raw) if min_score_raw else 0.55
+    min_score = float(min_score_raw) if min_score_raw else 0.35
     min_mktcap_raw = request.args.get('min_mktcap', '').strip()
     min_mktcap = float(min_mktcap_raw) if min_mktcap_raw else 0.0
     max_mktcap_raw = request.args.get('max_mktcap', '').strip()
     max_mktcap = float(max_mktcap_raw) if max_mktcap_raw else 999999.0
     exchange = request.args.get('exchange', 'all').strip()
-    
+    search = request.args.get('search', '').strip()
+    sort_by = request.args.get('sort_by', 'ep_score').strip()
+    order = request.args.get('order', 'desc').strip()
+
     limit = request.args.get('limit', '').strip()
     offset = request.args.get('offset', '').strip()
-    
+
     try:
         res = ep_service.get_ep_today(
             ep_type=ep_type,
@@ -42,12 +45,16 @@ def get_ep_today():
             max_mktcap=max_mktcap,
             exchange=exchange,
             limit=int(limit) if limit.isdigit() else None,
-            offset=int(offset) if offset.isdigit() else None
+            offset=int(offset) if offset.isdigit() else None,
+            search=search,
+            sort_by=sort_by,
+            order=order
         )
         return jsonify(
             listings=res["listings"],
             total=res["total"],
             summary=res["summary"],
+            by_type=res.get("by_type", {}),
             latest_date=res["latest_date"],
             last_run_time=ep_service.last_refresh_datetime
         )

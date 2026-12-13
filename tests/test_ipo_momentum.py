@@ -251,25 +251,26 @@ def test_sorting_by_day_range_pct(client, monkeypatch):
 
 
 def test_api_age_filters(client, monkeypatch):
-    # Mock historical prices to return something basic
+    from datetime import timedelta
+
     def mock_fetch_historical_prices(ticker, range_str="2y"):
         return [{"open": 100, "high": 100, "low": 100, "close": 100, "volume": 1000.0, "date": "2025-01-01"}]
     monkeypatch.setattr("app.fetch_historical_prices", mock_fetch_historical_prices)
 
-    # Insert an IPO listed 14 months ago (~425 days ago)
-    # Today is 2026-06-11, so 14 months ago is around 2025-04-11
+    # Insert an IPO listed 425 days ago (~14 months relative to today)
+    old_listing_date = (datetime.now() - timedelta(days=425)).strftime("%Y-%m-%d")
     conn = sqlite3.connect(db_file)
     c = conn.cursor()
-    
+
     # Clean first
     c.execute("DELETE FROM ipo_listings WHERE ticker = 'MOCK_OLD.NS'")
     c.execute("DELETE FROM ipo_metrics_cache WHERE ticker = 'MOCK_OLD.NS'")
-    
+
     c.execute('''
         INSERT INTO ipo_listings (
             ticker, company_name, listing_date, issue_price, listing_open, listing_close, exchange, sector, issue_size_cr, lot_size, gmp_at_listing
-        ) VALUES ('MOCK_OLD.NS', 'Mock Old Mainboard', '2025-04-11', 100.0, 100.0, 100.0, 'NSE', 'IT', 100.0, 10, 0.0)
-    ''')
+        ) VALUES ('MOCK_OLD.NS', 'Mock Old Mainboard', ?, 100.0, 100.0, 100.0, 'NSE', 'IT', 100.0, 10, 0.0)
+    ''', (old_listing_date,))
     conn.commit()
     conn.close()
 
@@ -292,4 +293,131 @@ def test_api_age_filters(client, monkeypatch):
     assert res_18m.status_code == 200
     listings_18m = res_18m.get_json()["listings"]
     assert any(item["ticker"] == "MOCK_OLD.NS" for item in listings_18m)
+
+
+def test_dual_listing_deduplication_in_all_ipos(client, monkeypatch):
+    """Ensure dual NSE/BSE listings deduplicate in exchange=all mode, preferring NSE."""
+    def mock_fetch_historical_prices(ticker, range_str="2y"):
+        return [{"open": 100, "high": 105, "low": 98, "close": 102, "volume": 5000.0, "date": "2026-10-01"}]
+
+    monkeypatch.setattr("app.fetch_historical_prices", mock_fetch_historical_prices)
+
+    recent_date = datetime.now().strftime("%Y-%m-%d")
+    conn = sqlite3.connect(db_file)
+    c = conn.cursor()
+    c.execute("DELETE FROM ipo_listings")
+    c.execute("DELETE FROM ipo_metrics_cache")
+    c.execute(
+        "INSERT INTO ipo_listings (ticker, company_name, listing_date, issue_price, listing_open, listing_close, exchange, sector, issue_size_cr, lot_size, gmp_at_listing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("DUALCO.BO", "Dual Company Ltd", recent_date, 100.0, 110.0, 108.0, "BSE", "Finance", 500.0, 10, 0.0),
+    )
+    c.execute(
+        "INSERT INTO ipo_listings (ticker, company_name, listing_date, issue_price, listing_open, listing_close, exchange, sector, issue_size_cr, lot_size, gmp_at_listing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("DUALCO.NS", "Dual Company Ltd", recent_date, 100.0, 110.0, 108.0, "NSE", "Finance", 500.0, 10, 0.0),
+    )
+    conn.commit()
+    conn.close()
+
+    refresh_ipo_metrics()
+
+    res_all = client.get("/api/ipo/listings?exchange=all")
+    assert res_all.status_code == 200
+    data_all = res_all.get_json()
+    assert data_all["total"] == 1
+    assert len(data_all["listings"]) == 1
+    assert data_all["listings"][0]["ticker"] == "DUALCO.NS"
+
+    res_bse = client.get("/api/ipo/listings?exchange=BSE")
+    assert res_bse.status_code == 200
+    data_bse = res_bse.get_json()
+    assert data_bse["total"] == 1
+    assert data_bse["listings"][0]["ticker"] == "DUALCO.BO"
+
+
+def test_seed_ipo_listings_handles_equity_and_company_key():
+    """Ensure NSE 'Equity' securityType and 'company' names are seeded, and SME/withdrawn/future rows skipped."""
+    from datetime import timedelta
+    from app.api.v1.legacy_routes import seed_ipo_listings
+
+    now_dt = datetime.now()
+    recent_nse_date = (now_dt - timedelta(days=4)).strftime("%d-%b-%Y").upper()
+    existing_nse_date = (now_dt - timedelta(days=30)).strftime("%d-%b-%Y").upper()
+    future_nse_date = (now_dt + timedelta(days=5)).strftime("%d-%b-%Y").upper()
+
+    conn = sqlite3.connect(db_file)
+    c = conn.cursor()
+    c.execute("DELETE FROM ipo_listings")
+    c.execute("DELETE FROM ipo_metrics_cache")
+    c.execute(
+        "INSERT INTO ipo_listings (ticker, company_name, listing_date, issue_price, listing_open, listing_close, exchange, sector, issue_size_cr, lot_size, gmp_at_listing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("EXISTCO.NS", "EXISTCO", (now_dt - timedelta(days=30)).strftime("%Y-%m-%d"), 0.0, 0.0, 0.0, "NSE", "", 0.0, 0, 0.0),
+    )
+    conn.commit()
+    conn.close()
+
+    mock_feed = [
+        {
+            "symbol": "FOODLINK",
+            "company": "Foodlink F&B Holdings (India) Limited",
+            "listingDate": recent_nse_date,
+            "issuePrice": "   191",
+            "securityType": "Equity",
+            "issueType": None,
+        },
+        {
+            "symbol": "EXISTCO",
+            "company": "Existing Corp Limited",
+            "listingDate": existing_nse_date,
+            "issuePrice": "250",
+            "securityType": "Equity",
+            "issueType": "Fresh Issue",
+        },
+        {
+            "symbol": "SMECO",
+            "company": "SME Test Ltd",
+            "listingDate": recent_nse_date,
+            "issuePrice": "100",
+            "securityType": "SME",
+        },
+        {
+            "symbol": "WITHDRAWCO",
+            "company": "Withdrawn Co Ltd",
+            "listingDate": recent_nse_date,
+            "issuePrice": "120",
+            "securityType": "Equity",
+            "issueType": "Issue Withdrawn",
+        },
+        {
+            "symbol": "FUTURECO",
+            "company": "Future Listing Ltd",
+            "listingDate": future_nse_date,
+            "issuePrice": "300",
+            "securityType": "Equity",
+        },
+        {
+            "symbol": "MATANGI",
+            "company": "Pending Listing Ltd",
+            "listingDate": "-",
+            "issuePrice": "-",
+            "securityType": "Equity",
+        },
+    ]
+
+    seed_ipo_listings(raw_items=mock_feed, db_path=db_file)
+
+    conn = sqlite3.connect(db_file)
+    rows = {r[0]: r for r in conn.execute("SELECT ticker, company_name, issue_price, exchange FROM ipo_listings").fetchall()}
+    conn.close()
+
+    assert "FOODLINK.NS" in rows
+    assert "FOODLINK.BO" in rows
+    assert rows["FOODLINK.NS"][1] == "Foodlink F&B Holdings (India) Limited"
+    assert rows["FOODLINK.NS"][2] == 191.0
+    assert rows["EXISTCO.NS"][1] == "Existing Corp Limited"
+    assert rows["EXISTCO.NS"][2] == 250.0
+    assert "SMECO.NS" not in rows
+    assert "WITHDRAWCO.NS" not in rows
+    assert "FUTURECO.NS" not in rows
+    assert "MATANGI.NS" not in rows
+
 

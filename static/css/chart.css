@@ -1,121 +1,128 @@
 /* ===================================================================
-   MomentumScan Charts — Professional Vela WebGL2 Charting Stylesheet
-   Crafted with rich glassmorphism, responsive telemetry, and sleek controls.
+   MomentumScan Charts — Terminal & Daylight Dual-Theme Stylesheet
+   Zero-overlap responsive grid + floating Vela HUDs + Research Panel
    =================================================================== */
 
-/* --- Global Page Reset --- */
+:root {
+  --chart-bg: #08090c;
+  --chart-surface: #0f1116;
+  --chart-surface-elevated: rgba(18, 20, 27, 0.92);
+  --chart-border: rgba(255, 255, 255, 0.08);
+  --chart-border-strong: rgba(255, 255, 255, 0.16);
+  --chart-text: #f8fafc;
+  --chart-text-muted: #94a3b8;
+  --chart-text-dim: #64748b;
+  --chart-accent: #38bdf8;
+  --chart-accent-bg: rgba(56, 189, 248, 0.14);
+  --chart-up: #10b981;
+  --chart-up-bg: rgba(16, 185, 129, 0.14);
+  --chart-down: #ef4444;
+  --chart-down-bg: rgba(239, 68, 68, 0.14);
+  --chart-hud-bg: rgba(14, 16, 22, 0.88);
+  --chart-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+body[data-chart-theme="light"] {
+  --chart-bg: #ffffff;
+  --chart-surface: #f8fafc;
+  --chart-surface-elevated: rgba(255, 255, 255, 0.96);
+  --chart-border: #e2e8f0;
+  --chart-border-strong: #cbd5e1;
+  --chart-text: #0f172a;
+  --chart-text-muted: #475569;
+  --chart-text-dim: #64748b;
+  --chart-accent: #2563eb;
+  --chart-accent-bg: rgba(37, 99, 235, 0.1);
+  --chart-up: #059669;
+  --chart-up-bg: rgba(5, 150, 105, 0.12);
+  --chart-down: #dc2626;
+  --chart-down-bg: rgba(220, 38, 38, 0.1);
+  --chart-hud-bg: rgba(255, 255, 255, 0.94);
+  --chart-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+
+/* --- Global Layout Frame --- */
 .chart-page {
   margin: 0;
   padding: 0;
-  background: var(--color-canvas, #000000);
-  color: var(--color-on-canvas, #ffffff);
-  font-family: var(--font-body, 'Geist', -apple-system, sans-serif);
+  background: var(--chart-bg);
+  color: var(--chart-text);
+  font-family: var(--font-body, 'Geist', -apple-system, BlinkMacSystemFont, sans-serif);
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
-/* --- Top Header & Telemetry Bar --- */
+/* --- Top Header Control Bar (Collision-Free Flex) --- */
 .chart-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 5px 12px;
-  background: rgba(13, 13, 13, 0.96);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--chart-surface);
+  border-bottom: 1px solid var(--chart-border);
   flex-shrink: 0;
-  z-index: 100;
+  z-index: 120;
   min-height: 42px;
   box-sizing: border-box;
 }
 
-.chart-header__left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.chart-header__center {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.06);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-  flex-shrink: 1;
-  min-width: 0;
-}
-
+.chart-header__left,
+.chart-header__mid,
 .chart-header__right {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
-  min-width: max-content;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chart-header__left {
+  flex: 1 1 auto;
+}
+
+.chart-header__mid {
+  flex: 0 0 auto;
+}
+
+.chart-header__right {
+  flex: 0 0 auto;
+  justify-content: flex-end;
 }
 
 /* --- Navigation Button --- */
 .chart-nav-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 4px 8px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #94a3b8;
+  background: transparent;
+  border: 1px solid var(--chart-border);
+  color: var(--chart-text-muted);
   text-decoration: none;
   font-size: 11px;
   font-weight: 500;
-  transition: all 0.15s ease;
   white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .chart-nav-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
-/* --- Brand Logo --- */
-.chart-brand {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-
-.chart-brand__name {
-  font-family: var(--font-heading, 'Cabinet Grotesk', sans-serif);
-  font-weight: 800;
-  font-size: 13px;
-  letter-spacing: -0.3px;
-  color: #ffffff;
-}
-
-.chart-brand__badge {
-  font-size: 9px;
-  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
-  font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: rgba(28, 105, 212, 0.2);
-  color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: var(--chart-accent-bg);
+  color: var(--chart-text);
+  border-color: var(--chart-accent);
 }
 
 /* --- Symbol Search Autocomplete --- */
 .symbol-search {
   position: relative;
-  width: 130px;
+  width: 148px;
+  flex-shrink: 1;
+  min-width: 100px;
 }
 
 .symbol-search__input-wrap {
@@ -127,28 +134,26 @@
 .symbol-search__icon {
   position: absolute;
   left: 8px;
-  color: #64748b;
+  color: var(--chart-text-dim);
   pointer-events: none;
 }
 
 .symbol-search__input {
   width: 100%;
-  padding: 4px 22px 4px 26px;
+  padding: 4px 22px 4px 25px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: rgba(128, 128, 128, 0.08);
+  border: 1px solid var(--chart-border);
+  color: var(--chart-text);
   font-size: 11px;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   outline: none;
-  transition: all 0.2s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .symbol-search__input:focus {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
-  width: 170px;
+  border-color: var(--chart-accent);
+  box-shadow: 0 0 0 2px var(--chart-accent-bg);
 }
 
 .symbol-search__kbd {
@@ -156,26 +161,33 @@
   right: 6px;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   font-size: 9px;
-  color: #64748b;
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--chart-text-dim);
   padding: 0 3px;
   border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--chart-border);
   pointer-events: none;
 }
 
-.symbol-search__dropdown {
+.symbol-search__dropdown,
+.watchlist-dropdown,
+.indicators-dropdown,
+.header-popover {
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 6px);
+  background: var(--chart-surface-elevated);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--chart-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--chart-shadow);
+  z-index: 300;
+}
+
+.symbol-search__dropdown {
   left: 0;
-  width: 290px;
+  width: 280px;
   max-height: 360px;
   overflow-y: auto;
-  background: #121214;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.7);
-  z-index: 250;
   padding: 4px;
 }
 
@@ -184,26 +196,25 @@
   align-items: center;
   justify-content: space-between;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: 5px;
   cursor: pointer;
-  transition: background 0.12s ease;
 }
 
 .symbol-search-item:hover,
 .symbol-search-item.is-selected {
-  background: rgba(56, 189, 248, 0.12);
+  background: var(--chart-accent-bg);
 }
 
 .symbol-search-item__symbol {
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   font-weight: 700;
   font-size: 11px;
-  color: #ffffff;
+  color: var(--chart-text);
 }
 
 .symbol-search-item__name {
   font-size: 10px;
-  color: #94a3b8;
+  color: var(--chart-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -214,139 +225,99 @@
 .symbol-search-item__tag {
   font-size: 9px;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
-  padding: 1px 3px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #64748b;
+  color: var(--chart-text-dim);
 }
 
-/* --- Watchlist Pills --- */
-.watchlist-pills {
-  display: flex;
-  align-items: center;
-  gap: 3px;
+/* --- Dropdown Wrappers --- */
+.watchlist-menu-wrapper,
+.indicators-menu-wrapper,
+.popover-wrapper {
+  position: relative;
+  flex-shrink: 0;
 }
 
-.pill-btn {
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  color: #94a3b8;
-  font-size: 10px;
-  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.12s ease;
-  white-space: nowrap;
-}
-
-.pill-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-.pill-btn.is-active {
-  background: rgba(28, 105, 212, 0.18);
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.4);
-}
-
-/* --- Telemetry Center: Symbol Meta & Price --- */
-.symbol-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.symbol-meta__ticker {
-  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
-  font-weight: 800;
-  font-size: 12px;
-  color: #ffffff;
-  letter-spacing: 0.2px;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-.symbol-meta__name {
-  font-size: 9px;
-  color: #64748b;
-  max-width: 100px;
-  white-space: nowrap;
+.watchlist-dropdown {
+  left: 0;
+  width: 240px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.1;
 }
 
-.symbol-meta__exchange {
-  display: none;
-}
-
-.symbol-price-box {
+.watchlist-dropdown__header,
+.indicators-dropdown__header,
+.header-popover__title {
   display: flex;
-  align-items: baseline;
-  gap: 5px;
-  white-space: nowrap;
-}
-
-.symbol-price {
-  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
-  font-size: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--chart-border);
+  font-size: 10px;
   font-weight: 700;
-  color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--chart-text-dim);
 }
 
-.symbol-change-badge {
+.watchlist-dropdown__body {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.wl-section-title {
+  padding: 5px 8px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--chart-text-dim);
+  text-transform: uppercase;
+}
+
+.wl-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  background: transparent;
+  color: var(--chart-text);
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wl-item-row:hover,
+.wl-item-row.is-active {
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+}
+
+.mini-pill-action {
+  border: 1px solid var(--chart-border-strong);
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
   font-size: 10px;
   font-weight: 600;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #94a3b8;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
-.symbol-change-badge.positive {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
+.dropdown-empty {
+  padding: 12px 10px;
+  font-size: 11px;
+  color: var(--chart-text-dim);
+  text-align: center;
 }
 
-.symbol-change-badge.negative {
-  background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-}
-
-.symbol-quick-metrics {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
-  color: #64748b;
-  white-space: nowrap;
-}
-
-.metric-item {
-  display: flex;
-  gap: 2px;
-}
-
-.metric-label {
-  color: #475569;
-}
-
-.metric-val {
-  color: #94a3b8;
-}
-
-/* --- Control Groups (Timeframe, Buttons) --- */
+/* --- Control Groups & Buttons --- */
 .control-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(128, 128, 128, 0.06);
+  border: 1px solid var(--chart-border);
   border-radius: 5px;
   padding: 2px;
   gap: 2px;
@@ -355,71 +326,75 @@
 
 .btn-group-item {
   padding: 3px 7px;
-  border-radius: 3px;
+  border-radius: 4px;
   border: none;
   background: transparent;
-  color: #94a3b8;
-  font-size: 10px;
+  color: var(--chart-text-muted);
+  font-size: 11px;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.12s ease;
   white-space: nowrap;
+  transition: all 0.12s ease;
 }
 
 .btn-group-item:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #ffffff;
+  color: var(--chart-text);
+  background: rgba(128, 128, 128, 0.12);
 }
 
 .btn-group-item.is-active {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
 }
 
-/* --- Action Buttons & Icon Buttons --- */
 .action-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #94a3b8;
+  background: transparent;
+  border: 1px solid var(--chart-border);
+  color: var(--chart-text-muted);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: all 0.12s ease;
 }
 
-.action-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.16);
+.action-btn:hover,
+.action-btn.is-active {
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+  border-color: rgba(56, 189, 248, 0.4);
 }
 
 .action-btn.icon-only {
-  padding: 4px;
-  border: none;
-  background: transparent;
+  padding: 4px 6px;
 }
 
-.action-btn.icon-only:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #38bdf8;
+.fx-glyph {
+  font-style: italic;
+  font-family: Georgia, serif;
+  font-weight: 700;
+  font-size: 12px;
 }
 
-/* --- Indicators Dropdown Menu --- */
-.indicators-menu-wrapper {
-  position: relative;
-  flex-shrink: 0;
+.watchlist-star {
+  color: #f59e0b;
 }
 
-.indicators-toggle-btn {
-  padding: 4px 8px;
+.concall-pill-btn {
+  color: var(--chart-text);
+}
+
+.trust-pill-btn.trust-high {
+  color: var(--chart-up);
+  border-color: rgba(16, 185, 129, 0.35);
+  background: var(--chart-up-bg);
 }
 
 .active-indicators-count {
@@ -428,40 +403,19 @@
   font-weight: 700;
   padding: 0 4px;
   border-radius: 999px;
-  background: #38bdf8;
-  color: #000000;
+  background: var(--chart-accent);
+  color: #ffffff;
 }
 
-.chevron-icon {
-  margin-left: 2px;
-  opacity: 0.6;
-}
-
+/* --- Indicators Dropdown --- */
 .indicators-dropdown {
-  position: absolute;
-  top: calc(100% + 5px);
   right: 0;
-  width: 240px;
-  background: #121214;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.7);
-  z-index: 250;
+  width: 235px;
   overflow: hidden;
 }
 
-.indicators-dropdown__header {
-  padding: 7px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: #64748b;
-}
-
 .indicators-dropdown__list {
-  padding: 3px;
+  padding: 4px;
   max-height: 300px;
   overflow-y: auto;
 }
@@ -473,66 +427,1137 @@
   padding: 6px 8px;
   border-radius: 4px;
   cursor: pointer;
-  user-select: none;
-  transition: background 0.12s ease;
 }
 
 .indicator-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.indicator-item input[type="checkbox"] {
-  accent-color: #38bdf8;
-  cursor: pointer;
+  background: rgba(128, 128, 128, 0.1);
 }
 
 .indicator-marker {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  flex-shrink: 0;
 }
 
 .indicator-name {
   font-size: 11px;
-  color: #e2e8f0;
+  color: var(--chart-text);
 }
 
-/* --- Main Vela Chart Container --- */
-.chart-app-container {
-  flex: 1;
+/* --- Concall & Trust Popovers --- */
+.header-popover {
+  right: 0;
+  width: 300px;
+  overflow: hidden;
+}
+
+.header-popover__sub {
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--chart-text-muted);
+  border-bottom: 1px solid var(--chart-border);
+}
+
+.header-popover__body {
+  padding: 6px 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trust-popover-badge {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-weight: 700;
+  color: var(--chart-up);
+}
+
+.trust-factor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: rgba(128, 128, 128, 0.06);
+  font-size: 11px;
+}
+
+.trust-factor-row strong {
+  display: block;
+  color: var(--chart-text);
+  font-size: 11px;
+}
+
+.trust-factor-row small {
+  color: var(--chart-text-dim);
+  font-size: 10px;
+}
+
+.trust-impact {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.trust-impact.pos { color: var(--chart-up); }
+.trust-impact.neg { color: var(--chart-down); }
+
+.concall-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: rgba(128, 128, 128, 0.06);
+  font-size: 11px;
+}
+
+.concall-links {
+  display: flex;
+  gap: 4px;
+}
+
+.concall-links a {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--chart-border);
+  color: var(--chart-accent);
+  text-decoration: none;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.concall-links a:hover {
+  background: var(--chart-accent-bg);
+}
+
+.header-mobile-ticker {
+  display: none;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--chart-accent);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--chart-accent-bg);
+}
+
+/* --- Top Benchmark Comparison Strip --- */
+.chart-benchmark-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  height: 46px;
+  background: var(--chart-bg);
+  border-bottom: 1px solid var(--chart-border);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.chart-benchmark-strip.is-hidden {
+  display: none;
+}
+
+.bench-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bench-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(128, 128, 128, 0.06);
+  border: 1px solid var(--chart-border);
+  border-radius: 4px;
+  padding: 2px;
+}
+
+.bench-btn {
+  border: none;
+  background: transparent;
+  color: var(--chart-text-dim);
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bench-btn.is-active {
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+}
+
+.bench-ohlc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.bench-ohlc__label {
+  font-weight: 700;
+  color: #f59e0b;
+}
+
+.bench-ohlc__nums {
+  color: var(--chart-text-muted);
+  font-size: 10px;
+}
+
+.bench-ohlc__chg {
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.bench-ohlc__chg.up { color: var(--chart-up); }
+.bench-ohlc__chg.down { color: var(--chart-down); }
+
+.bench-spark-wrap {
+  flex: 1 1 auto;
+  height: 36px;
+  min-width: 80px;
+  overflow: hidden;
+}
+
+.bench-spark-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bench-price-pill {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #111827;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.bench-close-btn {
+  border: none;
+  background: transparent;
+  color: var(--chart-text-dim);
+  font-size: 15px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.bench-close-btn:hover {
+  color: var(--chart-text);
+}
+
+/* --- Split Main Workspace --- */
+.chart-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+.chart-canvas-stage {
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
   position: relative;
-  background: #000000;
+  background: var(--chart-bg);
+}
+
+.chart-app-container {
+  width: 100%;
+  height: 100%;
+  position: relative;
 }
 
 .chart-app-container canvas {
   display: block;
 }
 
-/* Fullscreen mode */
-:fullscreen .chart-header {
-  opacity: 0.95;
+/* --- Dedicated Active Symbol OHLC Bar --- */
+.chart-symbol-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 12px;
+  min-height: 30px;
+  background: var(--chart-surface);
+  border-bottom: 1px solid var(--chart-border);
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
-/* --- Responsive Adjustments --- */
-@media (max-width: 1250px) {
-  .symbol-quick-metrics {
-    display: none;
+.ohlc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--chart-text);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ohlc-company {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.ohlc-symbol-badge {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+  flex-shrink: 0;
+}
+
+.ohlc-sep { color: var(--chart-text-dim); }
+.ohlc-tf, .ohlc-ex { color: var(--chart-text-muted); font-size: 11px; }
+
+.ohlc-metrics-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.symbol-price {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--chart-text);
+}
+
+.symbol-change-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.symbol-change-badge.positive {
+  background: var(--chart-up-bg);
+  color: var(--chart-up);
+}
+
+.symbol-change-badge.negative {
+  background: var(--chart-down-bg);
+  color: var(--chart-down);
+}
+
+.ohlc-item {
+  color: var(--chart-text-dim);
+  font-size: 10.5px;
+}
+
+.ohlc-item strong {
+  color: var(--chart-text-muted);
+  font-weight: 600;
+}
+
+/* --- Floating Chart HUD Cards --- */
+.chart-hud {
+  position: absolute;
+  z-index: 22;
+  background: var(--chart-hud-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--chart-border);
+  border-radius: 7px;
+  box-shadow: var(--chart-shadow);
+  color: var(--chart-text);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.chart-canvas-stage.hud-hidden .chart-hud {
+  display: none !important;
+}
+
+/* 1. Left Company Bio HUD (below Vela native indicator stack + toggle) */
+.hud-bio {
+  top: 138px;
+  left: 58px;
+  width: 244px;
+  padding: 9px 10px;
+  pointer-events: auto;
+}
+
+.hud-bio__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.hud-bio__header strong {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--chart-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-bio__sector-badge {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+  flex-shrink: 0;
+}
+
+.hud-bio__text {
+  margin: 0 0 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--chart-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hud-bio__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 5px;
+  border-top: 1px solid var(--chart-border);
+  font-size: 9.5px;
+}
+
+.hud-bio__meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud-bio__meta span { color: var(--chart-text-dim); }
+.hud-bio__meta strong {
+  color: var(--chart-text);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 165px;
+}
+
+.hud-bio__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--chart-border);
+}
+
+.mini-hud-chip {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--chart-text-muted);
+}
+
+.mini-hud-chip.trust-chip {
+  color: var(--chart-up);
+}
+
+/* 2. Top-Right Setup & Volatility HUD */
+.hud-stats {
+  top: 12px;
+  right: 72px;
+  width: 158px;
+  padding: 7px 9px;
+  pointer-events: none;
+}
+
+.hud-stats__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+.setup-pill {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.setup-pill.is-vcp {
+  background: var(--chart-up-bg);
+  color: var(--chart-up);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.setup-pill.is-stage {
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+}
+
+.setup-pill.is-hvy {
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+}
+
+.hud-stats__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stat-row span { color: var(--chart-text-dim); }
+.stat-row strong { color: var(--chart-text); }
+.text-up { color: var(--chart-up) !important; }
+.text-down { color: var(--chart-down) !important; }
+
+.hud-stats__pullbacks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--chart-border);
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.pb-max { color: var(--chart-down); }
+.pb-latest { color: var(--chart-text-muted); }
+
+/* 3. Bottom-Left 4Q Financials Matrix */
+.hud-financials {
+  bottom: 36px;
+  left: 58px;
+  max-width: 445px;
+  padding: 7px 9px;
+  pointer-events: auto;
+}
+
+.hud-fin__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 5px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10.5px;
+}
+
+.mcap-label strong {
+  color: var(--chart-text);
+}
+
+.mcap-roce {
+  color: var(--chart-text-dim);
+  font-size: 10px;
+}
+
+.hud-min-btn {
+  margin-left: auto;
+  border: 1px solid var(--chart-border);
+  background: transparent;
+  color: var(--chart-text-muted);
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  line-height: 14px;
+  cursor: pointer;
+}
+
+.hud-financials.is-collapsed .hud-fin__table-wrap,
+.hud-financials.is-collapsed .hud-fin__footer {
+  display: none;
+}
+
+.fin-matrix-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+}
+
+.fin-matrix-table th,
+.fin-matrix-table td {
+  padding: 2.5px 5px;
+  text-align: right;
+  border-bottom: 1px solid var(--chart-border);
+  white-space: nowrap;
+}
+
+.fin-matrix-table th:first-child,
+.fin-matrix-table td:first-child {
+  text-align: left;
+  padding-left: 0;
+  color: var(--chart-text-muted);
+  font-weight: 600;
+}
+
+.fin-matrix-table th {
+  color: var(--chart-text-dim);
+  font-weight: 600;
+  font-size: 9.5px;
+}
+
+.fin-empty {
+  text-align: center !important;
+  color: var(--chart-text-dim);
+  padding: 8px 4px !important;
+}
+
+.hud-fin__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+  padding-top: 4px;
+}
+
+.signal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--chart-text-muted);
+}
+
+.signal-row__label {
+  width: 68px;
+  font-weight: 600;
+  color: var(--chart-text);
+}
+
+.dot-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 9.5px;
+}
+
+.signal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.35);
+  display: inline-block;
+}
+
+.signal-dot.is-on {
+  background: var(--chart-up);
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+}
+
+/* --- Mark Inspector Toast --- */
+.mark-detail-toast {
+  position: absolute;
+  bottom: 42px;
+  right: 72px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 11px;
+  max-width: 340px;
+  background: var(--chart-surface-elevated);
+  border: 1px solid var(--chart-border-strong);
+  border-radius: 7px;
+  box-shadow: var(--chart-shadow);
+  font-size: 11px;
+}
+
+.mark-toast__badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-weight: 700;
+  font-size: 10px;
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+  flex-shrink: 0;
+}
+
+.mark-toast__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mark-toast__text strong {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  color: var(--chart-text-dim);
+}
+
+.mark-toast__text span {
+  color: var(--chart-text);
+  line-height: 1.3;
+}
+
+.mark-toast__link {
+  color: var(--chart-accent);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mark-toast__close {
+  border: none;
+  background: transparent;
+  color: var(--chart-text-dim);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* --- Right Collapsible Research & Key Triggers Panel --- */
+.chart-research-panel {
+  width: 320px;
+  flex-shrink: 0;
+  background: var(--chart-surface);
+  border-left: 1px solid var(--chart-border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  z-index: 45;
+}
+
+.chart-research-panel.is-collapsed {
+  display: none;
+}
+
+.rp-header {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--chart-border);
+  flex-shrink: 0;
+}
+
+.rp-header__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rp-title-block h2 {
+  margin: 0;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--chart-text);
+}
+
+.rp-title-block p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--chart-text-muted);
+  line-height: 1.35;
+}
+
+.rp-close-btn {
+  border: none;
+  background: transparent;
+  color: var(--chart-text-dim);
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.rp-close-btn:hover {
+  color: var(--chart-text);
+}
+
+.rp-kpi-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+}
+
+.rp-kpi {
+  color: var(--chart-text-muted);
+}
+
+.rp-kpi strong {
+  color: var(--chart-text);
+}
+
+.rp-kpi.pill-track {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--chart-up-bg);
+  color: var(--chart-up);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.rp-actions-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.rp-action-btn {
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--chart-border-strong);
+  background: rgba(128, 128, 128, 0.08);
+  color: var(--chart-text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rp-action-btn:hover {
+  border-color: var(--chart-accent);
+  color: var(--chart-accent);
+}
+
+.rp-action-btn.is-ai {
+  background: var(--chart-accent-bg);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: var(--chart-accent);
+}
+
+.rp-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rp-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--chart-text);
+}
+
+.rp-trigger-count {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 10px;
+  color: var(--chart-text-dim);
+}
+
+.triggers-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trigger-card {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.05);
+  border: 1px solid var(--chart-border);
+}
+
+.trigger-card.is-theme {
+  border-color: rgba(56, 189, 248, 0.25);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.06), transparent);
+}
+
+.trigger-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.trigger-card__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--chart-text);
+  min-width: 0;
+}
+
+.trigger-card__tag strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spark-bolt {
+  font-size: 11px;
+}
+
+.trigger-badge {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--chart-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.trigger-badge.badge-theme {
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+}
+
+.trigger-badge.badge-earnings {
+  background: var(--chart-up-bg);
+  color: var(--chart-up);
+}
+
+.trigger-card__body {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--chart-text-muted);
+}
+
+.trigger-card__link {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--chart-accent);
+  text-decoration: none;
+}
+
+.trigger-card__link:hover {
+  text-decoration: underline;
+}
+
+/* --- Bottom Range & Clock Bar --- */
+.chart-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 12px;
+  height: 30px;
+  background: var(--chart-surface);
+  border-top: 1px solid var(--chart-border);
+  flex-shrink: 0;
+  box-sizing: border-box;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+}
+
+.range-buttons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.range-btn {
+  border: none;
+  background: transparent;
+  color: var(--chart-text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.range-btn:hover {
+  color: var(--chart-text);
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.range-btn.is-active {
+  background: var(--chart-accent-bg);
+  color: var(--chart-accent);
+}
+
+.marks-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--chart-text-muted);
+  font-family: inherit;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  opacity: 0.45;
+}
+
+.mark-chip.is-active {
+  opacity: 1;
+  border-color: var(--chart-border);
+}
+
+.m-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.m-e { background: #2563eb; }
+.m-n { background: #0ea5e9; }
+.m-i { background: #9333ea; }
+.m-pp { background: #10b981; }
+
+.chart-ist-clock {
+  color: var(--chart-text-dim);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+/* --- Responsive Breakpoints (Zero Overlap Guarantee) --- */
+@media (max-width: 1200px) {
+  .hide-md { display: none !important; }
+  .hud-bio { width: 220px; }
+  .hud-financials { max-width: 390px; }
+}
+
+@media (max-width: 960px) {
+  .hide-sm { display: none !important; }
+  .hud-bio,
+  .hud-stats,
+  .hud-financials {
+    display: none !important;
+  }
+  .chart-research-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(320px, 88vw);
+    box-shadow: -8px 0 28px rgba(0, 0, 0, 0.55);
   }
 }
 
-@media (max-width: 1000px) {
-  .watchlist-pills {
+@media (max-width: 720px) {
+  .hide-xs,
+  .hide-compact {
+    display: none !important;
+  }
+  .chart-header {
+    padding: 5px 8px;
+    gap: 5px;
+    flex-wrap: wrap;
+    min-height: 0;
+  }
+  .chart-header__left {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .chart-header__mid,
+  .chart-header__right {
+    flex: 0 1 auto;
+    gap: 5px;
+  }
+  .symbol-search {
+    flex: 1 1 auto;
+    min-width: 90px;
+    max-width: 170px;
+  }
+  .header-mobile-ticker {
+    display: inline-block;
+  }
+  .bench-ohlc__label,
+  .bench-ohlc__nums {
     display: none;
   }
-}
-
-@media (max-width: 750px) {
-  .chart-header__center {
+  .bench-left {
+    flex: 0 0 auto;
+    gap: 5px;
+  }
+  .chart-symbol-bar {
+    padding: 3px 8px;
+    gap: 6px;
+  }
+  .ohlc-company {
     display: none;
   }
-  .chart-brand {
+  .chart-benchmark-strip {
+    padding: 3px 8px;
+    gap: 6px;
+    height: 36px;
+  }
+  .bench-spark-wrap {
+    min-width: 40px;
+    height: 26px;
+  }
+  .chart-bottom-bar {
+    padding: 3px 8px;
+    gap: 6px;
+  }
+  .chart-ist-clock {
     display: none;
   }
 }

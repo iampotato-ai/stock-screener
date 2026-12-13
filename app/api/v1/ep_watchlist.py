@@ -111,3 +111,19 @@ def trigger_ep_watchlist():
     except Exception as e:
         current_app.logger.error(f"Error triggering EP watchlist: {e}")
         return jsonify(error=str(e)), 500
+
+
+@api_bp.route('/ep/watchlist/cleanup-stale', methods=['POST'])
+def cleanup_stale_ep_watchlist():
+    """Archive un-noted auto-queued EP watchlist items older than max_age_days (default 14)."""
+    data = request.get_json(silent=True) or {}
+    try:
+        max_age = int(data.get("max_age_days", 14))
+    except (TypeError, ValueError):
+        max_age = 14
+    try:
+        archived = watchlist_service.cleanup_stale_auto_watchlist(max_age_days=max(1, max_age))
+        return jsonify(success=True, archived_count=archived, message=f"Archived {archived} stale auto-queued items")
+    except Exception as e:
+        current_app.logger.error(f"Error cleaning up EP watchlist: {e}")
+        return jsonify(error=str(e)), 500

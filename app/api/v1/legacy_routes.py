@@ -122,16 +122,39 @@ _IPO_MOCK_FALLBACK = [
 ]
 
 
-def seed_ipo_listings():
+def _parse_nse_listing_date(date_str: str):
+    """Parse NSE IPO listing dates across observed API formats."""
+    for fmt in ("%d-%b-%Y", "%d-%B-%Y", "%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(date_str, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_issue_price(price_val) -> float:
+    """Safely parse NSE issuePrice strings (e.g. '   191', '-') to float."""
+    cleaned = str(price_val or "").replace(",", "").replace("\u20b9", "").strip()
+    if not cleaned or cleaned in ("-", "NA", "N/A", "NONE"):
+        return 0.0
+    try:
+        val = float(cleaned)
+        return val if val > 0 else 0.0
+    except ValueError:
+        return 0.0
+
+
+def seed_ipo_listings(raw_items=None, db_path: str = 'scan_history.db'):
     """
     Populate ipo_listings from the live NSE public-past-issues API.
-    Only inserts mainboard (non-SME) listings from the last 18 months.
-    Falls back to _IPO_MOCK_FALLBACK if the live fetch fails.
+    Only inserts mainboard (non-SME) equity listings from the last 18 months.
+    Falls back to _IPO_MOCK_FALLBACK if the live fetch returns no rows.
     """
     from datetime import datetime, timedelta
-    cutoff = datetime.now() - timedelta(days=548)
+    now_dt = datetime.now()
+    cutoff = now_dt - timedelta(days=548)
 
-    conn = sqlite3.connect('scan_history.db', timeout=30.0)
+    conn = sqlite3.connect(db_path, timeout=30.0)
     conn.execute("PRAGMA busy_timeout = 30000")
     c = conn.cursor()
     # Remove stale entries older than 18 months
@@ -142,37 +165,28 @@ def seed_ipo_listings():
     conn.commit()
 
     # --- Attempt live NSE feed ---
-    raw = fetch_nse_past_issues()
+    raw = raw_items if raw_items is not None else fetch_nse_past_issues()
     live_inserted = 0
 
     if raw:
-        # Debug: log first item's keys so mismatches are caught early
-        if raw:
-            print(f"[NSE IPO] Sample keys: {list(raw[0].keys())[:12]}")
+        print(f"[NSE IPO] Sample keys: {list(raw[0].keys())[:12]}")
 
         for item in raw:
             try:
-                # NSE field names (confirmed from public-past-issues response)
                 listing_date_str = (
                     item.get("listingDate")
                     or item.get("listing_date")
                     or item.get("Listing Date")
                     or ""
                 ).strip()
-                issue_price_str = str(
-                    item.get("issuePrice")
-                    or item.get("issue_price")
-                    or item.get("Issue Price")
-                    or "0"
-                ).replace(",", "").replace("\u20b9", "").strip()
                 symbol = (
                     item.get("symbol")
-                    or item.get("companyName")
                     or item.get("Symbol")
                     or ""
                 ).strip().upper()
                 company_name = (
-                    item.get("companyName")
+                    item.get("company")
+                    or item.get("companyName")
                     or item.get("name")
                     or item.get("Company Name")
                     or symbol
@@ -187,15 +201,19 @@ def seed_ipo_listings():
                     or item.get("Series")
                     or ""
                 ).strip().upper()
+                issue_type = str(item.get("issueType") or "").strip().upper()
+                security_type = str(item.get("securityType") or "").strip().upper()
 
-                if not listing_date_str or not symbol:
+                if not listing_date_str or listing_date_str == "-" or not symbol:
                     continue
 
-                # Skip SME listings and non-equity issues
-                security_type = str(item.get("securityType") or "").strip().upper()
+                if "WITHDRAWN" in issue_type:
+                    continue
+
+                # Skip SME, Debt, REIT/InvIT, and non-equity instruments; allow NSE 'EQ' and 'Equity'
                 if "SME" in series or "SME" in exchange_raw or "SME" in security_type:
                     continue
-                if security_type and security_type != "EQ":
+                if security_type and security_type not in ("EQ", "EQUITY"):
                     continue
 
                 # Normalise exchange to NSE / BSE only
@@ -204,55 +222,31 @@ def seed_ipo_listings():
                 elif "BSE" in exchange_raw:
                     exchange = "BSE"
                 else:
-                    continue  # skip unknown exchanges
+                    continue
 
-                # Parse listing date — NSE uses DD-MMM-YYYY or YYYY-MM-DD
-                listing_date = None
-                for fmt in ("%d-%b-%Y", "%d-%B-%Y", "%Y-%m-%d", "%d/%m/%Y"):
-                    try:
-                        listing_date = datetime.strptime(listing_date_str, fmt)
-                        break
-                    except ValueError:
-                        continue
+                listing_date = _parse_nse_listing_date(listing_date_str)
                 if listing_date is None:
                     continue
 
-                # Only last 18 months
-                if listing_date < cutoff:
+                # Skip entries outside the 18-month window or not yet listed
+                if listing_date < cutoff or listing_date.date() > now_dt.date():
                     continue
 
-                issue_price = float(issue_price_str or "0") if issue_price_str else 0.0
-
-                # Insert NSE listing
-                ticker_ns = f"{symbol}.NS"
-                c.execute(
-                    '''
-                    INSERT OR IGNORE INTO ipo_listings (
-                        ticker, company_name, listing_date, issue_price,
-                        listing_open, listing_close, exchange, sector,
-                        issue_size_cr, lot_size, gmp_at_listing
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ''',
-                    (
-                        ticker_ns,
-                        company_name,
-                        listing_date.strftime("%Y-%m-%d"),
-                        issue_price,
-                        0.0,
-                        0.0,
-                        "NSE",
-                        item.get("sector") or item.get("Sector") or "",
-                        0.0,
-                        0,
-                        0.0,
-                    )
+                issue_price = _parse_issue_price(
+                    item.get("issuePrice")
+                    or item.get("issue_price")
+                    or item.get("Issue Price")
                 )
-                if c.rowcount:
-                    live_inserted += 1
+                listing_date_iso = listing_date.strftime("%Y-%m-%d")
+                sector_val = (item.get("sector") or item.get("Sector") or "").strip()
 
-                # Simultaneously insert BSE counterpart if it's an NSE listing (since mainboard IPOs list on both)
+                tickers_to_seed = [(f"{symbol}.NS", "NSE")]
                 if exchange == "NSE":
-                    ticker_bo = f"{symbol}.BO"
+                    tickers_to_seed.append((f"{symbol}.BO", "BSE"))
+                elif exchange == "BSE":
+                    tickers_to_seed = [(f"{symbol}.BO", "BSE")]
+
+                for tkr, exch in tickers_to_seed:
                     c.execute(
                         '''
                         INSERT OR IGNORE INTO ipo_listings (
@@ -262,14 +256,14 @@ def seed_ipo_listings():
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ''',
                         (
-                            ticker_bo,
+                            tkr,
                             company_name,
-                            listing_date.strftime("%Y-%m-%d"),
+                            listing_date_iso,
                             issue_price,
                             0.0,
                             0.0,
-                            "BSE",
-                            item.get("sector") or item.get("Sector") or "",
+                            exch,
+                            sector_val,
                             0.0,
                             0,
                             0.0,
@@ -277,6 +271,36 @@ def seed_ipo_listings():
                     )
                     if c.rowcount:
                         live_inserted += 1
+
+                    # Backfill symbol-only / blank company names and missing issue prices
+                    if company_name and company_name.upper() != symbol:
+                        c.execute(
+                            '''
+                            UPDATE ipo_listings
+                            SET company_name = ?
+                            WHERE ticker = ?
+                              AND (company_name IS NULL OR TRIM(company_name) = '' OR UPPER(TRIM(company_name)) = ?)
+                            ''',
+                            (company_name, tkr, symbol)
+                        )
+                        c.execute(
+                            '''
+                            UPDATE ipo_metrics_cache
+                            SET company_name = ?
+                            WHERE ticker = ?
+                              AND (company_name IS NULL OR TRIM(company_name) = '' OR UPPER(TRIM(company_name)) = ?)
+                            ''',
+                            (company_name, tkr, symbol)
+                        )
+                    if issue_price > 0:
+                        c.execute(
+                            '''
+                            UPDATE ipo_listings
+                            SET issue_price = ?
+                            WHERE ticker = ? AND (issue_price IS NULL OR issue_price <= 0)
+                            ''',
+                            (issue_price, tkr)
+                        )
 
             except Exception as e:
                 print(f"[IPO Seed] Row error: {e} | row: {item}")
@@ -1369,8 +1393,8 @@ def refresh_ep_screener():
     for sect in sector_vols:
         sector_vols[sect].sort()
         
-    # 2. Filter for candidates: relative volume >= 3.0
-    # Must have a valid established average volume (>= 1,000 shares) to prevent artificial RVOL inflation
+    # 2. Filter for EP candidates: heavy RVOL surge (>= 3.0x) OR strong gap/repricing (>= 2.0x RVOL)
+    # Require avg_volume >= 1,000 shares to avoid artificial RVOL inflation
     candidates = []
     for s in tv_stocks:
         if s["average_volume"] is None:
@@ -1380,14 +1404,16 @@ def refresh_ep_screener():
             continue
         vol = float(s["volume"])
         rel_vol = vol / avg_vol
-        
-        if rel_vol >= 3.0:
+        chg_abs = abs(float(s.get("change") or 0.0))
+        gap_abs = abs(float(s.get("gap") or 0.0))
+
+        if rel_vol >= 3.0 or (rel_vol >= 2.0 and (gap_abs >= 4.0 or chg_abs >= 6.0)):
             candidates.append((s, rel_vol))
             
     print(f"[EP Refresh] Found {len(candidates)} valid candidates out of {len(tv_stocks)} scanned.")
     
-    # Limit to top 50 candidates to avoid rate-limiting while providing broad EP coverage
-    candidates = sorted(candidates, key=lambda x: x[1], reverse=True)[:50]
+    # Limit to top 60 candidates to avoid rate-limiting while providing broad EP coverage
+    candidates = sorted(candidates, key=lambda x: x[1], reverse=True)[:60]
     
     global ep_refresh_status
     if 'ep_refresh_status' in globals() and isinstance(ep_refresh_status, dict):
@@ -1753,20 +1779,25 @@ def refresh_ep_screener():
                 ebitda_margin = fund[5] if fund[5] is not None else 0.0
                 consec_growth = fund[6] if fund[6] is not None else 0
                 
-                # Check if result_date is within 7 days of the scan date
+                # Check whether recent quarterly earnings align (Screener stores quarter-end dates, often 15-65d prior to announcement)
                 is_earnings_timely = False
                 result_date_str = fund[8]
+                surprise_raw = fund[7] or "UNKNOWN"
+                strong_surprise = (
+                    surprise_raw in ("BLOWOUT_EARNINGS", "TURNAROUND", "STRONG_BEAT", "GUIDANCE_CUT")
+                    or abs(revenue_growth_yoy) >= 40.0
+                    or abs(profit_growth_yoy) >= 100.0
+                )
+                lookback_days = 75 if strong_surprise else 14
                 if result_date_str:
                     try:
                         res_dt = datetime.strptime(result_date_str, "%Y-%m-%d")
-                        if feat_dt - timedelta(days=7) <= res_dt <= feat_dt:
+                        if feat_dt - timedelta(days=lookback_days) <= res_dt <= feat_dt + timedelta(days=15):
                             is_earnings_timely = True
                     except Exception:
                         pass
                 
-                surprise_type = fund[7] or "UNKNOWN"
-                if not is_earnings_timely:
-                    surprise_type = "UNKNOWN"
+                surprise_type = surprise_raw if is_earnings_timely else "UNKNOWN"
                     
                 # ATTACH FUNDAMENTALS DATA TO STOCK OBJECT
                 s["revenue_growth"] = revenue_growth_yoy      # YoY
@@ -1892,12 +1923,25 @@ def refresh_ep_screener():
                 today_open = float(history[-1].get("open") or (s.get("open") if s.get("open") is not None else today_close))
                 gap_pct = ((today_open - implied_prev_close) / implied_prev_close * 100) if implied_prev_close else 0.0
 
-            close_loc = ((today_close - today_low) / (today_high - today_low)) if (today_high - today_low) > 0 else 1.0
-            intraday_range_pct = ((today_high - today_low) / implied_prev_close * 100) if implied_prev_close else 0.0
-            
             # Recalculate rel_volume_20 dynamically using avg_vol_20_list
             avg_vol_20 = avg_vol_20_list[-1] if avg_vol_20_list[-1] else (sum(volumes) / len(volumes))
             dyn_rel_vol = today_vol / avg_vol_20 if avg_vol_20 > 0 else 1.0
+
+            close_loc = ((today_close - today_low) / (today_high - today_low)) if (today_high - today_low) > 0 else 1.0
+            intraday_range_pct = ((today_high - today_low) / implied_prev_close * 100) if implied_prev_close else 0.0
+
+            # Detect negative-distribution Short EP setups when heavy selling hits with no positive catalyst
+            is_negative_catalyst = False
+            if resolved_event_type == "ABNORMAL_VOLUME" and price_change_pct <= -4.0 and close_loc < 0.35 and dyn_rel_vol >= 2.0:
+                resolved_event_type = "GUIDANCE_CUT"
+                catalyst_score = compute_catalyst_score(
+                    event_type="GUIDANCE_CUT",
+                    revenue_growth=s["revenue_growth"],
+                    profit_growth=s["profit_growth"],
+                    consecutive_quarters=consec_growth,
+                    market_cap_cr=mktcap_cr
+                )
+                is_negative_catalyst = True
             
             repricing_score = compute_repricing_score(gap_pct, dyn_rel_vol, close_loc, price_change_pct, intraday_range_pct)
             
@@ -1923,7 +1967,8 @@ def refresh_ep_screener():
                 gap_pct=gap_pct,
                 revenue_growth=s["revenue_growth"],
                 profit_growth=s["profit_growth"],
-                day1_messy=day1_messy
+                day1_messy=day1_messy,
+                is_negative_catalyst=is_negative_catalyst
             )
             confidence = assign_confidence(ep_score, neglect_score, catalyst_score, repricing_score)
             
@@ -1969,8 +2014,8 @@ def refresh_ep_screener():
                     SET ep_score = ?, stop_price = ?, ep_type = ?, updated_at = datetime('now')
                     WHERE id = ?
                 ''', (ep_score, today_low, ep_type, existing[0]))
-            elif confidence in ("HIGH", "MEDIUM"):
-                # ONLY auto-add new items if they have HIGH confidence
+            elif confidence == "HIGH":
+                # ONLY auto-add new items if they have HIGH confidence (prevents MEDIUM backlog bloat)
                 c.execute('''
                     INSERT INTO ep_watchlist (
                         symbol, exchange, catalyst_date, ep_type, status, ep_score, entry_price, stop_price, catalyst_close
@@ -1980,7 +2025,7 @@ def refresh_ep_screener():
                 ))
                 
                 # Send alert for new HIGH confidence candidates
-                if confidence == "HIGH" and ep_score >= 0.55 and not existing:
+                if ep_score >= 0.45 and not existing:
                     alert_msg = (
                         f"🚀 <b>New HIGH Confidence EP Detected!</b>\n"
                         f"<b>Symbol:</b> {s['ticker']}\n"
@@ -2138,7 +2183,7 @@ def refresh_ep_screener():
             UPDATE sugar_babies
             SET episode_count = (
                 SELECT COUNT(*) FROM ep_features
-                WHERE ep_features.symbol = sugar_babies.symbol AND ep_features.ep_score >= 0.55
+                WHERE ep_features.symbol = sugar_babies.symbol AND ep_features.ep_score >= 0.40
             )
             WHERE is_active = 1
         """)
@@ -5367,17 +5412,27 @@ def calculate_backend_sector_scores(universe_stocks):
         rs_score = max(0.0, min(40.0, 20.0 + (combined_rs * 2.0)))
         
         # 2. Breadth: Advances vs Declines (25 points)
-        advances = sum(1 for s in sector_stocks if s.get("change", 0.0) > 0.0)
+        advances = sum(1 for s in sector_stocks if (s.get("change") or 0.0) > 0.0)
         breadth_pct = (advances / count) if count > 0 else 0.5
         breadth_score = breadth_pct * 25.0
         
         # 3. Trend: close above SMA21 and SMA50 (20 points)
-        in_trend = sum(1 for s in sector_stocks if s.get("close", 0.0) > s.get("SMA21", 0.0) and s.get("close", 0.0) > s.get("SMA50", 0.0))
+        in_trend = sum(
+            1
+            for s in sector_stocks
+            if (s.get("close") or 0.0) > (s.get("SMA21") or 0.0)
+            and (s.get("close") or 0.0) > (s.get("SMA50") or 0.0)
+        )
         trend_pct = (in_trend / count) if count > 0 else 0.5
         trend_score = trend_pct * 20.0
         
         # 4. Leadership: stocks near 52W high (15 points)
-        leaders = sum(1 for s in sector_stocks if s.get("price52weekhigh", 0.0) > 0.0 and s.get("close", 0.0) >= (s.get("price52weekhigh", 0.0) * 0.96))
+        leaders = sum(
+            1
+            for s in sector_stocks
+            if (s.get("price52weekhigh") or s.get("price_52_week_high") or 0.0) > 0.0
+            and (s.get("close") or 0.0) >= ((s.get("price52weekhigh") or s.get("price_52_week_high") or 0.0) * 0.96)
+        )
         leadership_pct = (leaders / count) if count > 0 else 0.2
         leadership_score = leadership_pct * 15.0
         
@@ -5419,7 +5474,8 @@ def snapshot_rrg_week(sector_scores_dict, universe_stocks):
     if _rrg_snapped_today == today:
         return
         
-    iso_week = datetime.now().strftime('%Y-W%W')
+    iso_week = datetime.now().strftime('%G-W%V')
+    utc_today = datetime.utcnow().strftime('%Y-%m-%d')
     
     # Universe 4-week median return (benchmark)
     universe_4w = [s.get('perf_m', 0) or 0 for s in universe_stocks]
@@ -5437,14 +5493,20 @@ def snapshot_rrg_week(sector_scores_dict, universe_stocks):
         # Use stable relative strength formula to support negative returns safely
         jdk_rs = compute_jdk_rs(sector_4w, uni_median)
         
-        # Fetch last week's jdk_rs (excluding this week) to compute robust momentum
+        # Fetch previous week's jdk_rs (excluding this week AND any row written earlier today)
         cursor.execute(
-            'SELECT jdk_rs FROM rrg_history WHERE sector = ? AND week != ? ORDER BY snapped_at DESC LIMIT 1',
-            (sector, iso_week)
+            '''
+            SELECT jdk_rs FROM rrg_history
+            WHERE sector = ? AND week != ? AND substr(snapped_at, 1, 10) NOT IN (?, ?)
+            ORDER BY week DESC, snapped_at DESC LIMIT 1
+            ''',
+            (sector, iso_week, today, utc_today)
         )
         row = cursor.fetchone()
-        prev_rs = row[0] if row else jdk_rs
-        rs_momentum = jdk_rs - prev_rs
+        if row:
+            rs_momentum = jdk_rs - row[0]
+        else:
+            rs_momentum = float(data.get('delta1W') or 0.0)
         
         # Quadrant mapping
         quadrant = compute_quadrant(jdk_rs, rs_momentum)
@@ -5469,7 +5531,7 @@ def snapshot_rrg_week(sector_scores_dict, universe_stocks):
 @api_bp.route('/rrg/history', methods=['GET'])
 def get_rrg_history_timeline():
     from flask import request
-    weeks = min(int(request.args.get('weeks', 12)), 52)
+    weeks = max(1, min(int(request.args.get('weeks', 12) or 12), 52))
     sectors_param = request.args.get('sectors', '').strip()
     sectors = [s.strip() for s in sectors_param.split(',') if s.strip()] if sectors_param else None
     
@@ -5533,10 +5595,12 @@ def manual_rrg_snapshot():
             
         sector_scores, _, _, _ = calculate_backend_sector_scores(universe)
         snapshot_rrg_week(sector_scores, universe)
-        # Invalidate the RRG response cache so the next /api/rrg-history call
-        # returns fresh data instead of stale cached results (Fix #8).
-        _rrg_response_cache.clear()
-        return jsonify(success=True, message="RRG Snapshot saved successfully")
+        return jsonify(
+            success=True,
+            week=datetime.now().strftime('%G-W%V'),
+            sectors_count=len([s for s in sector_scores.values() if s.get('count', 0) >= 2]),
+            message="RRG Snapshot saved successfully",
+        )
     except Exception as e:
         _last_snapshot_time = 0   # allow immediate retry on exception (Fix #6)
         return jsonify(error=str(e)), 500
@@ -5570,7 +5634,7 @@ def rrg_backfill():
         weeks_dates = {}
         for idx, entry in enumerate(bench_history):
             dt = datetime.strptime(entry["date"], "%Y-%m-%d")
-            week_str = dt.strftime("%Y-W%W")
+            week_str = dt.strftime("%G-W%V")
             weeks_dates[week_str] = (entry["date"], idx)
             
         sorted_weeks = sorted(weeks_dates.keys())
@@ -5631,7 +5695,7 @@ def rrg_backfill():
                     close_prior = history_map.get(prior_date)
                     bench_prior = bench_closes[idx - 20]
                     
-                    if close_now is not None and close_prior is not None:
+                    if close_now is not None and close_prior is not None and close_prior > 0 and bench_prior > 0:
                         sector_R = (close_now - close_prior) / close_prior * 100.0
                         bench_R = (bench_now - bench_prior) / bench_prior * 100.0
                         jdk_rs = compute_jdk_rs(sector_R, bench_R)
@@ -5670,7 +5734,11 @@ def rrg_backfill():
         _rrg_snapped_today = None
         snapshot_rrg_week(sector_scores, universe)
             
-        return jsonify(success=True, message="RRG history backfilled successfully with real weekly data")
+        return jsonify(
+            success=True,
+            weeks_backfilled=max(0, len(target_weeks) - 1),
+            message=f"RRG history backfilled ({max(0, len(target_weeks) - 1)} weekly frames)",
+        )
     except Exception as e:
         return jsonify(error=str(e)), 500
 
@@ -5695,129 +5763,6 @@ SECTOR_INDEX_MAP = {
     "Commercial Services": "^CNXINFRA",
     "Industrial Services": "^CNXINFRA"
 }
-
-_rrg_response_cache = {}
-_RRG_RESPONSE_TTL = 10 * 60  # 10 minutes
-
-@api_bp.route('/rrg-history', methods=['GET'])
-def get_rrg_history():
-    import time
-    from flask import request
-    view = request.args.get('view', 'sectors').strip().lower()
-    tickers_str = request.args.get('tickers', '').strip()
-    
-    cache_key = f"{view}:{tickers_str}"
-    now = time.time()
-    
-    if cache_key in _rrg_response_cache:
-        t_cached, cached_data = _rrg_response_cache[cache_key]
-        if now - t_cached < _RRG_RESPONSE_TTL:
-            return jsonify(cached_data)
-            
-    # Define benchmark index (Nifty 50)
-    bench_ticker = "^NSEI"
-    bench_history = fetch_historical_prices(bench_ticker)
-    if not bench_history or len(bench_history) < 30:
-        return jsonify(error="Unable to fetch benchmark Nifty 50 history"), 500
-        
-    bench_closes = [d["close"] for d in bench_history]
-    bench_dates = [d["date"] for d in bench_history]
-    
-    # Identify tickers to scan
-    assets = []
-    if view == 'sectors':
-        for sec_name, ticker in SECTOR_INDEX_MAP.items():
-            # Keep unique sector-index pairs
-            if not any(a["label"] == sec_name for a in assets):
-                assets.append({"label": sec_name, "ticker": ticker})
-    else:
-        # Load tickers from query param
-        tickers_str = request.args.get('tickers', '').strip()
-        if tickers_str:
-            tickers = [t.strip().upper() for t in tickers_str.split(',') if t.strip()]
-        else:
-            tickers = ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "LT", "ITC"]
-            
-        for t in tickers:
-            assets.append({"label": t, "ticker": t})
-            
-    # Calculate 20-day trail points relative to Benchmark
-    def calculate_asset_trail(asset):
-        ticker = asset["ticker"]
-        label = asset["label"]
-        history = fetch_historical_prices(ticker)
-        if not history or len(history) < 30:
-            return None
-            
-        history_map = {d["date"]: d["close"] for d in history}
-        
-        # Match dates against benchmark
-        valid_indices = []
-        for idx in range(len(bench_dates)):
-            if idx >= 21:
-                date = bench_dates[idx]
-                if date in history_map:
-                    valid_indices.append(idx)
-                    
-        # Grab last 21 matching dates (20 points + 1 prior point for momentum diff)
-        target_indices = valid_indices[-21:]
-        if len(target_indices) < 2:
-            return None
-            
-        jdk_rs_list = []
-        for idx in target_indices:
-            date = bench_dates[idx]
-            close = history_map[date]
-            bench_close = bench_closes[idx]
-            
-            # Monthly performance (21 days ago)
-            prev_date_m = bench_dates[idx - 21]
-            close_m = history_map.get(prev_date_m, close)
-            bench_close_m = bench_closes[idx - 21]
-            
-            stock_m = (close - close_m) / close_m * 100 if close_m > 0 else 0
-            bench_m = (bench_close - bench_close_m) / bench_close_m * 100 if bench_close_m > 0 else 0
-            
-            jdk_rs = compute_jdk_rs(stock_m, bench_m)
-            jdk_rs_list.append({"date": date, "rs": jdk_rs})
-            
-        trail_points = []
-        for i in range(1, len(jdk_rs_list)):
-            date = jdk_rs_list[i]["date"]
-            rs = jdk_rs_list[i]["rs"]
-            prev_rs = jdk_rs_list[i - 1]["rs"]
-            momentum = rs - prev_rs
-            
-            trail_points.append({
-                "date": date,
-                "x": round(rs, 2),
-                "y": round(momentum, 2)
-            })
-            
-        return {
-            "label": label,
-            "ticker": ticker,
-            "trail": trail_points
-        }
-        
-    results = []
-    # Calculate in parallel to keep scan fast
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        for res in executor.map(calculate_asset_trail, assets):
-            if res:
-                results.append(res)
-                
-    dates_timeline = [bench_dates[i] for i in range(len(bench_dates)) if i >= 21][-20:]
-    
-    resp_data = {
-        "view": view,
-        "dates": dates_timeline,
-        "data": results
-    }
-    
-    _rrg_response_cache[cache_key] = (time.time(), resp_data)
-    
-    return jsonify(resp_data)
 
 
 def scan_stocks():
@@ -7717,25 +7662,25 @@ def run_historical_backfill(symbols=None, start_date="2019-01-01", end_date=None
 
 # @api_bp.route('/ep/backtest', methods=['POST'])
 def api_ep_backtest():
-    from flask import request
-    import sqlite3
+    from bisect import bisect_right
     from datetime import datetime, timedelta
-    
+    import sqlite3
+    from flask import request
+
     data = request.json or {}
     ep_type = data.get("ep_type", "all")
     from_date = data.get("from_date", "2019-01-01")
     to_date = data.get("to_date", "2025-12-31")
-    min_ep_score = float(data.get("min_ep_score", 0.55))
+    min_ep_score = float(data.get("min_ep_score", 0.40))
     entry_rule = data.get("entry_rule", "DAY1_OPEN")
     stop_rule = data.get("stop_rule", "DAY1_LOW")
     exit_rule = data.get("exit_rule", "SWING_LOW_TRAIL")
     position_size_pct = float(data.get("position_size_pct", 5.0))
     capital = float(data.get("capital", 1000000.0))
-    
-    conn = sqlite3.connect('scan_history.db')
-    conn.row_factory = sqlite3.Row
+
+    conn = sqlite3.connect('scan_history.db', timeout=15.0)
     c = conn.cursor()
-    
+
     # Get all EP features in the range
     query = """
         SELECT symbol, feature_date, ep_type, ep_score, confidence, gap_pct, rel_volume, close_loc
@@ -7746,46 +7691,94 @@ def api_ep_backtest():
     if ep_type != "all":
         query += " AND ep_type = ?"
         params.append(ep_type)
-        
+
     query += " ORDER BY feature_date ASC"
     c.execute(query, params)
-    candidates = [dict(r) for r in c.fetchall()]
-    
+    cand_cols = ("symbol", "feature_date", "ep_type", "ep_score", "confidence", "gap_pct", "rel_volume", "close_loc")
+    candidates = [dict(zip(cand_cols, row)) for row in c.fetchall()]
+
+    if not candidates:
+        conn.close()
+        return jsonify({
+            "summary": {
+                "total_trades": 0,
+                "win_rate": 0.0,
+                "profit_factor": 0.0,
+                "avg_win": 0.0,
+                "avg_loss": 0.0,
+                "expectancy": 0.0,
+                "max_drawdown": 0.0
+            },
+            "equity_curve": [],
+            "trades": []
+        })
+
+    # Batch-load daily_bars across all candidate symbols in chunked queries instead of
+    # executing two SQL queries per EP candidate (~14,000 queries -> <= 4 queries).
+    unique_syms = list({cand["symbol"] for cand in candidates})
+    min_feat_dt = candidates[0]["feature_date"]
+    max_feat_dt = candidates[-1]["feature_date"]
+    try:
+        min_load_dt = (datetime.strptime(min_feat_dt, "%Y-%m-%d") - timedelta(days=50)).strftime("%Y-%m-%d")
+        max_load_dt = (datetime.strptime(max_feat_dt, "%Y-%m-%d") + timedelta(days=200)).strftime("%Y-%m-%d")
+    except ValueError:
+        min_load_dt = "1900-01-01"
+        max_load_dt = "2100-01-01"
+
+    bars_by_sym = {}
+    dates_by_sym = {}
+    db_prices = {}
+    all_trading_dates = set()
+    chunk_size = 500
+    for idx in range(0, len(unique_syms), chunk_size):
+        chunk = unique_syms[idx:idx + chunk_size]
+        placeholders = ",".join(["?"] * len(chunk))
+        c.execute(f"""
+            SELECT symbol, trade_date, open, high, low, close, volume, atr_14
+            FROM daily_bars
+            WHERE symbol IN ({placeholders})
+              AND trade_date >= ? AND trade_date <= ?
+            ORDER BY symbol ASC, trade_date ASC
+        """, chunk + [min_load_dt, max_load_dt])
+        for sym, t_dt, op, hi, lo, cl, vol, atr in c.fetchall():
+            bars_by_sym.setdefault(sym, []).append({
+                "trade_date": t_dt,
+                "open": op,
+                "high": hi,
+                "low": lo,
+                "close": cl,
+                "volume": vol,
+                "atr_14": atr,
+            })
+            dates_by_sym.setdefault(sym, []).append(t_dt)
+            if cl is not None:
+                db_prices[(sym, t_dt)] = float(cl)
+            all_trading_dates.add(t_dt)
+    conn.close()
+
     trades = []
-    
-    # For each candidate, walk forward to simulate the trade
+
+    # For each candidate, slice its cached bar series and walk forward to simulate the trade
     for cand in candidates:
         sym = cand["symbol"]
         feat_date = cand["feature_date"]
-        
-        # Load 25 bars before EP date and 120 bars after to have in-memory MA/ATR context
-        c.execute("""
-            SELECT trade_date, open, high, low, close, volume, atr_14
-            FROM daily_bars
-            WHERE symbol = ? AND trade_date <= ?
-            ORDER BY trade_date DESC
-            LIMIT 25
-        """, (sym, feat_date))
-        prior_bars = [dict(r) for r in c.fetchall()]
-        prior_bars.reverse()
-        
-        c.execute("""
-            SELECT trade_date, open, high, low, close, volume, atr_14
-            FROM daily_bars
-            WHERE symbol = ? AND trade_date > ?
-            ORDER BY trade_date ASC
-            LIMIT 120
-        """, (sym, feat_date))
-        future_bars = [dict(r) for r in c.fetchall()]
-        
-        bars = prior_bars + future_bars
+        sym_bars = bars_by_sym.get(sym)
+        sym_dates = dates_by_sym.get(sym)
+        if not sym_bars:
+            continue
+
+        ep_split = bisect_right(sym_dates, feat_date)
+        prior_start = max(0, ep_split - 25)
+        future_end = min(len(sym_bars), ep_split + 120)
+        bars = sym_bars[prior_start:future_end]
         if len(bars) < 2:
             continue
-            
-        ep_idx = len(prior_bars) - 1 if prior_bars else 0
+
+        prior_count = ep_split - prior_start
+        ep_idx = prior_count - 1 if prior_count else 0
         if ep_idx + 1 >= len(bars):
             continue
-            
+
         # Entry is simulated on the next trading bar
         entry_bar = bars[ep_idx + 1]
         entry_date = entry_bar["trade_date"]
@@ -7896,8 +7889,6 @@ def api_ep_backtest():
             "holding_days": holding_days
         })
         
-    conn.close()
-    
     # Portfolio simulation to generate the compounded equity curve
     trades.sort(key=lambda x: x["entry_date"])
     if not trades:
@@ -7914,49 +7905,17 @@ def api_ep_backtest():
             "equity_curve": [],
             "trades": []
         })
-        
-    conn = sqlite3.connect('scan_history.db')
-    c = conn.cursor()
-    c.execute("""
-        SELECT DISTINCT trade_date FROM daily_bars 
-        WHERE trade_date >= ? AND trade_date <= ? 
-        ORDER BY trade_date ASC
-    """, (trades[0]["entry_date"], trades[-1]["exit_date"]))
-    trading_dates = [r[0] for r in c.fetchall()]
-    conn.close()
-    
+
+    first_entry = trades[0]["entry_date"]
+    last_exit = max(t["exit_date"] for t in trades)
+    trading_dates = sorted(dt for dt in all_trading_dates if first_entry <= dt <= last_exit)
+
     if not trading_dates:
-        curr = datetime.strptime(trades[0]["entry_date"], "%Y-%m-%d")
-        end_dt = datetime.strptime(trades[-1]["exit_date"], "%Y-%m-%d")
+        curr = datetime.strptime(first_entry, "%Y-%m-%d")
+        end_dt = datetime.strptime(last_exit, "%Y-%m-%d")
         while curr <= end_dt:
             trading_dates.append(curr.strftime("%Y-%m-%d"))
             curr += timedelta(days=1)
-            
-    # Pre-load all close prices for symbols in trades to avoid thousands of SQLite connections inside the loop
-    db_prices = {}
-    if trades:
-        all_symbols = list(set(t["symbol"] for t in trades))
-        min_date = trading_dates[0] if trading_dates else trades[0]["entry_date"]
-        max_date = trading_dates[-1] if trading_dates else trades[-1]["exit_date"]
-        
-        conn = sqlite3.connect('scan_history.db')
-        c = conn.cursor()
-        
-        chunk_size = 500
-        for idx in range(0, len(all_symbols), chunk_size):
-            chunk = all_symbols[idx:idx+chunk_size]
-            placeholders = ",".join(["?"] * len(chunk))
-            query = f"""
-                SELECT symbol, trade_date, close 
-                FROM daily_bars 
-                WHERE symbol IN ({placeholders}) 
-                  AND trade_date BETWEEN ? AND ?
-            """
-            params = chunk + [min_date, max_date]
-            c.execute(query, params)
-            for sym, dt, cl in c.fetchall():
-                db_prices[(sym, dt)] = float(cl)
-        conn.close()
 
     equity = capital
     active_positions = []

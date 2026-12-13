@@ -86,30 +86,41 @@ class JournalService:
         if not entry:
             return False
 
-        # Calculate server-side P&L and R-Achieved when exitPrice is provided
-        if 'exitPrice' in update_data and update_data['exitPrice'] is not None and str(update_data['exitPrice']).strip() != '':
-            entry_price = update_data.get('entry')
-            if entry_price is None:
-                entry_price = entry.entry or 0.0
-            entry_price = float(entry_price)
+        # Calculate server-side P&L and R-Achieved when trade has an exit price
+        raw_exit = update_data['exitPrice'] if 'exitPrice' in update_data else entry.exitPrice
+        has_exit = raw_exit is not None and str(raw_exit).strip() != ''
+        requested_status = str(update_data.get('status') if 'status' in update_data else (entry.status or '')).strip().lower()
 
-            qty = update_data.get('qty')
-            if qty is None:
-                qty = entry.qty or 0
-            qty = int(qty)
+        if 'exitPrice' in update_data and not has_exit:
+            # Explicit exit clearing (e.g., reopening a trade) resets realized metrics
+            update_data.setdefault('pnl', None)
+            update_data.setdefault('rAchieved', None)
+            update_data.setdefault('exitDate', None)
+        elif has_exit and (
+            ('exitPrice' in update_data and str(update_data['exitPrice']).strip() != '')
+            or (requested_status != 'open' and any(k in update_data for k in ('entry', 'stop', 'qty', 'riskAmount')))
+        ):
+            entry_price = float(update_data['entry'] if update_data.get('entry') is not None else (entry.entry or 0.0))
+            qty = int(update_data['qty'] if update_data.get('qty') is not None else (entry.qty or 0))
+            stop = float(update_data['stop'] if update_data.get('stop') is not None else (entry.stop or 0.0))
+            exit_price = float(raw_exit)
 
-            stop = update_data.get('stop')
-            if stop is None:
-                stop = entry.stop or 0.0
-            stop = float(stop)
+            # Recompute riskAmount when entry/stop/qty changes without an explicit riskAmount override
+            explicit_risk = update_data.get('riskAmount')
+            if explicit_risk is None and any(k in update_data for k in ('entry', 'stop', 'qty')) and qty > 0 and entry_price > stop:
+                explicit_risk = round((entry_price - stop) * qty, 2)
+                update_data['riskAmount'] = explicit_risk
 
-            exit_price = float(update_data['exitPrice'])
-            pnl, r_achieved = compute_pnl_and_r(entry_price, stop, qty, exit_price,
-                                              risk_amount=update_data.get('riskAmount'))
-
+            pnl, r_achieved = compute_pnl_and_r(entry_price, stop, qty, exit_price, risk_amount=explicit_risk)
             update_data['pnl'] = pnl
             update_data['rAchieved'] = r_achieved
-            update_data['status'] = 'closed'
+
+            # Preserve explicit outcome statuses ('hit-t1', 'hit-t2', 'hit-t3', 'stopped', 'manual-exit');
+            # normalize missing or 'open' -> 'closed' when recording an exit price.
+            if requested_status in ('', 'open'):
+                update_data['status'] = 'closed'
+            else:
+                update_data['status'] = requested_status
 
         # Prepare update fields
         type_map = {

@@ -1,0 +1,636 @@
+/* ==========================================================================
+   MomentumScan IPO Momentum (#view-ipo) Workspace Stylesheet
+   Scoped under #view-ipo with Dark & Light Theme parity, compact Cards/List
+   modes, crisp Scatter container, streamlined All IPOs table & mobile cards.
+   ========================================================================== */
+
+:root {
+  --ipo-surface: rgba(15, 23, 42, 0.72);
+  --ipo-surface-elevated: rgba(30, 41, 59, 0.56);
+  --ipo-surface-subtle: rgba(255, 255, 255, 0.025);
+  --ipo-border: rgba(148, 163, 184, 0.14);
+  --ipo-border-strong: rgba(148, 163, 184, 0.28);
+  --ipo-text-primary: #f1f5f9;
+  --ipo-text-secondary: #94a3b8;
+  --ipo-text-muted: #64748b;
+  --ipo-radius-lg: 12px;
+  --ipo-radius-md: 8px;
+  --ipo-radius-sm: 6px;
+}
+
+#view-ipo .ipo-workspace-wrapper {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0.25rem 0 1.25rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+   1. Workspace Header & Subtabs
+   -------------------------------------------------------------------------- */
+#view-ipo .ipo-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-lg);
+  margin-bottom: 0;
+}
+
+#view-ipo .ipo-title {
+  font-family: var(--font-display, 'Cabinet Grotesk', sans-serif);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--ipo-text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#view-ipo .ipo-subtitle {
+  font-size: 0.77rem;
+  color: var(--ipo-text-secondary);
+}
+
+#view-ipo .ipo-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#view-ipo .ipo-subtab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0 0.65rem 0;
+  border-bottom: 1px solid var(--ipo-border);
+  margin-bottom: 0.35rem;
+}
+
+#view-ipo .ipo-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.95rem;
+  border-radius: var(--ipo-radius-md);
+  border: 1px solid var(--ipo-border);
+  background: var(--ipo-surface);
+  color: var(--ipo-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#view-ipo .ipo-subtab:hover {
+  color: var(--ipo-text-primary);
+  border-color: var(--ipo-border-strong);
+}
+
+#view-ipo .ipo-subtab.active {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.48);
+  color: #60a5fa;
+}
+
+/* --------------------------------------------------------------------------
+   2. IPO Base Stage Cards & Scatter
+   -------------------------------------------------------------------------- */
+#view-ipo .ipo-base-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+}
+
+#view-ipo .ipo-base-stage-card {
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-md);
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+}
+
+#view-ipo .ipo-base-stage-card:hover {
+  border-color: var(--ipo-border-strong);
+  background: var(--ipo-surface-elevated);
+  transform: translateY(-1px);
+}
+
+#view-ipo .ipo-stage-count {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--ipo-text-primary);
+  line-height: 1.1;
+}
+
+#view-ipo .ipo-stage-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ipo-text-primary);
+}
+
+#view-ipo .ipo-stage-desc {
+  font-size: 0.71rem;
+  color: var(--ipo-text-secondary);
+}
+
+#view-ipo .ipo-scatter-section {
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-lg);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+#view-ipo .ipo-scatter-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+#view-ipo .ipo-scatter-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--ipo-text-primary);
+}
+
+#view-ipo .ipo-scatter-subtitle {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--ipo-text-secondary);
+}
+
+#view-ipo .ipo-scatter-container {
+  position: relative;
+  width: 100%;
+  height: 400px;
+  border-radius: var(--ipo-radius-md);
+  border: 1px solid var(--ipo-border);
+  background: rgba(10, 15, 29, 0.78);
+  overflow: hidden;
+}
+
+#view-ipo .ipo-scatter-tooltip {
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid var(--ipo-border-strong);
+  color: var(--ipo-text-primary);
+}
+
+/* --------------------------------------------------------------------------
+   3. Base Toolbar, Cards & Horizontal List Execution Table
+   -------------------------------------------------------------------------- */
+#view-ipo .ipo-base-cards-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-md);
+  margin-bottom: 0.85rem;
+}
+
+#view-ipo .ipo-base-cards-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ipo-text-primary);
+}
+
+#view-ipo .ipo-base-cards-count {
+  background: var(--ipo-surface-subtle);
+  border: 1px solid var(--ipo-border);
+  color: var(--ipo-text-secondary);
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  margin-left: 0;
+  margin-right: auto;
+}
+
+#view-ipo .ipo-base-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+#view-ipo .ipo-select,
+#view-ipo .ipo-search-input {
+  padding: 0.28rem 0.55rem;
+  font-size: 0.75rem;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--ipo-radius-sm);
+  border: 1px solid var(--ipo-border-strong);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--ipo-text-primary);
+}
+
+#view-ipo .ipo-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 155px;
+}
+
+#view-ipo .ipo-search-wrap i,
+#view-ipo .ipo-search-wrap svg {
+  position: absolute;
+  left: 0.5rem;
+  color: var(--ipo-text-muted);
+  pointer-events: none;
+}
+
+#view-ipo .ipo-search-input {
+  padding-left: 1.65rem;
+  width: 175px;
+}
+
+#view-ipo .ipo-view-btn {
+  color: var(--ipo-text-secondary);
+}
+
+#view-ipo .ipo-view-btn.active {
+  background: rgba(59, 130, 246, 0.2);
+  color: var(--ipo-text-primary);
+}
+
+#view-ipo .ipo-base-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 0.85rem;
+}
+
+#view-ipo .ipo-base-cards-grid.list-view {
+  display: block;
+}
+
+#view-ipo .ipo-base-card {
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-lg);
+  padding: 0.9rem;
+  gap: 0.65rem;
+  cursor: pointer;
+}
+
+#view-ipo .ipo-base-card:hover {
+  background: var(--ipo-surface-elevated);
+  border-color: var(--ipo-border-strong);
+}
+
+#view-ipo .ipo-card-price {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--ipo-text-primary);
+}
+
+#view-ipo .ipo-card-metrics {
+  background: var(--ipo-surface-subtle);
+  border: 1px solid var(--ipo-border);
+}
+
+#view-ipo .ipo-metric-val {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--ipo-text-primary);
+}
+
+/* Horizontal Base List Table */
+#view-ipo .ipo-list-table-wrap {
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-lg);
+  overflow-x: auto;
+}
+
+#view-ipo .ipo-list-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+#view-ipo .ipo-list-table th {
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ipo-text-muted);
+  border-bottom: 1px solid var(--ipo-border);
+  white-space: nowrap;
+}
+
+#view-ipo .ipo-list-table td {
+  padding: 0.52rem 0.7rem;
+  border-bottom: 1px solid var(--ipo-border);
+  color: var(--ipo-text-primary);
+  vertical-align: middle;
+}
+
+#view-ipo .ipo-list-table th.num,
+#view-ipo .ipo-list-table td.num {
+  text-align: right;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-ipo .ipo-list-table tbody tr {
+  cursor: pointer;
+}
+
+#view-ipo .ipo-list-table tbody tr:hover {
+  background: var(--ipo-surface-elevated);
+}
+
+/* --------------------------------------------------------------------------
+   4. All IPOs Subtab & Streamlined Table
+   -------------------------------------------------------------------------- */
+#view-ipo .ipo-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+#view-ipo .ipo-stat-card {
+  padding: 0.75rem 0.9rem;
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-md);
+}
+
+#view-ipo .ipo-stat-card .stat-value {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem;
+}
+
+/* Harmonize KPI dots with .phase-badge--* semantics */
+#view-ipo .ipo-stat-card[data-phase="HOT"] .header-indicator-dot {
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.55);
+}
+#view-ipo .ipo-stat-card[data-phase="STABLE"] .header-indicator-dot {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+}
+#view-ipo .ipo-stat-card[data-phase="FADING"] .header-indicator-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.5);
+}
+
+#view-ipo .ipo-filters-bar {
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-md);
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.85rem;
+}
+
+#view-ipo .ipo-filters-group {
+  gap: 0.85rem;
+}
+
+#view-ipo .table-container {
+  background: var(--ipo-surface);
+  border: 1px solid var(--ipo-border);
+  border-radius: var(--ipo-radius-lg);
+  overflow-x: auto;
+}
+
+#view-ipo #ipo-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+#view-ipo #ipo-table th {
+  white-space: nowrap;
+  font-size: 0.65rem;
+  padding: 0.5rem 0.34rem;
+  letter-spacing: 0.03em;
+}
+
+#view-ipo #ipo-table th:first-child {
+  min-width: 0 !important;
+}
+
+#view-ipo #ipo-table td {
+  padding: 0.44rem 0.34rem;
+  font-size: 0.73rem;
+  white-space: nowrap;
+}
+
+#view-ipo #ipo-table td.ipo-company-cell {
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view-ipo #ipo-table td:nth-child(13) {
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view-ipo #ipo-table .day-range-container {
+  width: 46px;
+}
+
+#view-ipo #ipo-table .table-action-icon-btn {
+  width: 22px;
+  height: 22px;
+}
+
+#view-ipo #ipo-table tbody tr {
+  cursor: pointer;
+}
+
+#view-ipo #ipo-table tbody tr:hover {
+  background: var(--ipo-surface-elevated);
+}
+
+#view-ipo .ipo-company-name {
+  color: var(--ipo-text-primary);
+  font-size: 0.76rem;
+}
+
+/* --------------------------------------------------------------------------
+   5. Responsive Tablet & Mobile Cards (<= 1024px & <= 768px)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  #view-ipo .ipo-base-stage-grid,
+  #view-ipo .ipo-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #view-ipo .ipo-scatter-container {
+    height: 340px;
+  }
+}
+
+@media (max-width: 768px) {
+  #view-ipo .ipo-scatter-container {
+    height: 290px;
+  }
+
+  #view-ipo .ipo-base-cards-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #view-ipo .ipo-search-wrap,
+  #view-ipo .ipo-search-input {
+    width: 100%;
+    flex: 1;
+  }
+
+  /* Responsive mobile cards for All IPOs and Base List tables */
+  #view-ipo #ipo-table thead,
+  #view-ipo .ipo-list-table thead {
+    display: none;
+  }
+
+  #view-ipo #ipo-table,
+  #view-ipo #ipo-table tbody,
+  #view-ipo #ipo-table tr,
+  #view-ipo #ipo-table td,
+  #view-ipo .ipo-list-table,
+  #view-ipo .ipo-list-table tbody,
+  #view-ipo .ipo-list-table tr,
+  #view-ipo .ipo-list-table td {
+    display: block;
+    width: 100%;
+  }
+
+  #view-ipo #ipo-table tbody tr,
+  #view-ipo .ipo-list-table tbody tr {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--ipo-border);
+  }
+
+  #view-ipo #ipo-table td,
+  #view-ipo .ipo-list-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 100% !important;
+    padding: 0.22rem 0;
+    border-bottom: none;
+    text-align: right;
+  }
+
+  #view-ipo #ipo-table td::before,
+  #view-ipo .ipo-list-table td::before {
+    content: attr(data-label);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--ipo-text-muted);
+    text-transform: uppercase;
+    margin-right: 0.75rem;
+    text-align: left;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   6. Light Theme Parity (data-theme="light")
+   -------------------------------------------------------------------------- */
+body[data-theme="light"] #view-ipo {
+  --ipo-surface: rgba(255, 255, 255, 0.96);
+  --ipo-surface-elevated: rgba(241, 245, 249, 0.98);
+  --ipo-surface-subtle: rgba(15, 23, 42, 0.035);
+  --ipo-border: rgba(15, 23, 42, 0.12);
+  --ipo-border-strong: rgba(15, 23, 42, 0.24);
+  --ipo-text-primary: #0f172a;
+  --ipo-text-secondary: #475569;
+  --ipo-text-muted: #64748b;
+}
+
+body[data-theme="light"] #view-ipo .ipo-workspace-wrapper {
+  background: #f1f5f9;
+  border-radius: var(--ipo-radius-lg);
+  padding: 0.85rem;
+}
+
+body[data-theme="light"] #view-ipo .ipo-select,
+body[data-theme="light"] #view-ipo .ipo-search-input {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.2);
+}
+
+body[data-theme="light"] #view-ipo .ipo-scatter-container {
+  background: rgba(248, 250, 252, 0.96);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+body[data-theme="light"] #view-ipo .ipo-scatter-tooltip {
+  background: rgba(255, 255, 255, 0.98);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.2);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+body[data-theme="light"] #view-ipo .ipo-btn-group {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+body[data-theme="light"] #view-ipo .ipo-volume-select {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.2);
+  color: #334155;
+}
+
+body[data-theme="light"] #view-ipo .ipo-volume-dropdown {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+body[data-theme="light"] #view-ipo .ipo-clear-sector-btn {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #0f172a;
+}
+
+body[data-theme="light"] #view-ipo .ipo-subtab.active {
+  color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.12);
+}
+
+body[data-theme="light"] #view-ipo .ipo-stage-badge.forming,
+body[data-theme="light"] #view-ipo .ipo-rs-badge.high { color: #047857; }
+body[data-theme="light"] #view-ipo .ipo-stage-badge.fresh { color: #1d4ed8; }
+body[data-theme="light"] #view-ipo .ipo-stage-badge.climbing { color: #0e7490; }
+body[data-theme="light"] #view-ipo .ipo-rs-badge.mid { color: #b45309; }

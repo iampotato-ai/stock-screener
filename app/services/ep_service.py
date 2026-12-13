@@ -266,10 +266,13 @@ def assign_ep_type(catalyst_score, event_type, rel_volume, gap_pct,
 
 
 def assign_confidence(ep_score, neglect_score, catalyst_score, repricing_score):
-    # HIGH confidence when EP score meets medium threshold and key components are strong
-    if ep_score >= EP_CONFIDENCE_MEDIUM and catalyst_score >= 0.70 and repricing_score >= 0.60:
+    """Assign calibrated EP confidence tier aligned with XGBRegressor v2.0 score bounds."""
+    cat_abs = abs(catalyst_score or 0.0)
+    rep = repricing_score or 0.0
+    if ep_score >= EP_CONFIDENCE_HIGH and (
+        (cat_abs >= 0.65 and rep >= 0.50) or (rep >= 0.65 and cat_abs >= 0.60)
+    ):
         return "HIGH"
-    # MEDIUM confidence when EP score meets medium threshold (component thresholds not required)
     if ep_score >= EP_CONFIDENCE_MEDIUM:
         return "MEDIUM"
     return "LOW"
@@ -304,6 +307,8 @@ class EPService:
             "last_completed_at": None,
             "error": None
         }
+        self._sector_map_cache = {}
+        self._sector_map_ts = 0.0
 
     def get_refresh_status(self) -> Dict[str, Any]:
         """Get current granular progress status of EP screener refresh."""
@@ -315,20 +320,109 @@ class EPService:
                 status["last_completed_at"] = self.last_refresh_datetime
             return status
 
+    def _get_symbol_sector_map(self) -> Dict[str, str]:
+        """Return a cached mapping of clean ticker symbol -> sector across NSE/BSE stocks."""
+        now_ts = time.time()
+        if self._sector_map_cache and (now_ts - self._sector_map_ts) < 1800:
+            return self._sector_map_cache
+
+        sector_map: Dict[str, str] = {}
+
+        # Populate fallback from IpoListing stripped of .NS / .BO suffixes
+        try:
+            for row in db.session.query(IpoListing.ticker, IpoListing.sector).filter(IpoListing.sector.isnot(None)).all():
+                sec = str(row[1] or "").strip()
+                if sec:
+                    clean_sym = str(row[0] or "").split(".")[0].upper().strip()
+                    if clean_sym and clean_sym not in sector_map:
+                        sector_map[clean_sym] = sec
+        except Exception:
+            pass
+
+        # Enrich across the full NSE universe via TradingView single-shot scan (skip in TESTING)
+        is_testing = False
+        try:
+            is_testing = bool(current_app and current_app.testing)
+        except Exception:
+            pass
+
+        if not is_testing:
+            try:
+                import requests
+                tv_url = (current_app.config.get("TRADINGVIEW_SCAN_URL") if current_app else None) or "https://scanner.tradingview.com/india/scan"
+                payload = {
+                    "filter": [{"left": "exchange", "operation": "equal", "right": "NSE"}],
+                    "options": {"lang": "en"},
+                    "symbols": {"query": {"types": []}, "tickers": []},
+                    "columns": ["name", "sector"],
+                    "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
+                    "range": [0, 5000]
+                }
+                resp = requests.post(
+                    tv_url,
+                    json=payload,
+                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.tradingview.com/"},
+                    timeout=5
+                )
+                if resp.status_code == 200:
+                    for item in resp.json().get("data", []):
+                        cols = item.get("d", [])
+                        if len(cols) >= 2 and cols[0] and cols[1]:
+                            sym_clean = str(cols[0]).strip().upper()
+                            sec_val = str(cols[1]).strip()
+                            if sym_clean and sec_val:
+                                sector_map[sym_clean] = sec_val
+            except Exception:
+                pass
+
+        if sector_map:
+            self._sector_map_cache = sector_map
+            self._sector_map_ts = now_ts
+        return sector_map
+
     def get_ep_today(self, ep_type: str = 'all', confidence: str = 'all',
-                     min_score: float = 0.10, min_mktcap: float = 0.0,
+                     min_score: float = 0.35, min_mktcap: float = 0.0,
                      max_mktcap: float = 999999.0, exchange: str = 'all',
-                     limit: Optional[int] = None, offset: Optional[int] = None) -> Dict[str, Any]:
-        """Get latest EP features based on filters and pagination."""
+                     limit: Optional[int] = None, offset: Optional[int] = None,
+                     search: str = '', sort_by: str = 'ep_score',
+                     order: str = 'desc') -> Dict[str, Any]:
+        """Get latest EP features with batch sector/price enrichment, filtering, and pagination."""
+        from app.models import DailyBar
         latest_date = db.session.query(db.func.max(EpFeature.feature_date)).scalar()
         if not latest_date:
-            return {"listings": [], "total": 0, "summary": {"HIGH": 0, "MEDIUM": 0, "LOW": 0}, "latest_date": None}
+            return {
+                "listings": [],
+                "total": 0,
+                "summary": {"HIGH": 0, "MEDIUM": 0, "LOW": 0},
+                "by_type": {},
+                "latest_date": None
+            }
+
+        # Build summary & EP type breakdown across entire latest_date
+        summary = {"HIGH": 0, "MEDIUM": 0, "LOW": 0}
+        for conf, cnt in db.session.query(EpFeature.confidence, db.func.count(EpFeature.id))\
+                .filter(EpFeature.feature_date == latest_date)\
+                .group_by(EpFeature.confidence).all():
+            if conf in summary:
+                summary[conf] = cnt
+
+        by_type: Dict[str, int] = {}
+        for etype, cnt in db.session.query(EpFeature.ep_type, db.func.count(EpFeature.id))\
+                .filter(EpFeature.feature_date == latest_date, EpFeature.ep_score >= min_score)\
+                .group_by(EpFeature.ep_type).all():
+            if etype:
+                by_type[etype] = cnt
 
         query = db.session.query(EpFeature).filter(EpFeature.feature_date == latest_date)
         query = query.filter(EpFeature.ep_score >= min_score)
 
         if ep_type != 'all':
-            query = query.filter(EpFeature.ep_type == ep_type)
+            if ',' in ep_type:
+                types_list = [t.strip() for t in ep_type.split(',') if t.strip()]
+                if types_list:
+                    query = query.filter(EpFeature.ep_type.in_(types_list))
+            else:
+                query = query.filter(EpFeature.ep_type == ep_type)
         if confidence != 'all':
             query = query.filter(EpFeature.confidence == confidence)
         if min_mktcap > 0.0:
@@ -338,47 +432,98 @@ class EPService:
         if exchange != 'all':
             query = query.filter(EpFeature.exchange == exchange)
 
-        total_count = query.count()
+        allowed_sort = {
+            "symbol": EpFeature.symbol,
+            "ep_type": EpFeature.ep_type,
+            "ep_score": EpFeature.ep_score,
+            "gap_pct": EpFeature.gap_pct,
+            "price_change_pct": EpFeature.price_change_pct,
+            "rel_volume": EpFeature.rel_volume,
+            "close_loc": EpFeature.close_loc,
+            "market_cap_cr": EpFeature.market_cap_cr,
+            "avg_turnover_cr": EpFeature.avg_turnover_cr,
+            "confidence": EpFeature.confidence,
+        }
+        sort_col = allowed_sort.get(sort_by, EpFeature.ep_score)
+        query = query.order_by(sort_col.asc() if str(order).lower() == 'asc' else sort_col.desc())
 
-        # Build summary
-        summary = {"HIGH": 0, "MEDIUM": 0, "LOW": 0}
-        summary_query = db.session.query(EpFeature.confidence, db.func.count(EpFeature.id))\
-                                  .filter(EpFeature.feature_date == latest_date)\
-                                  .group_by(EpFeature.confidence).all()
-        for conf, cnt in summary_query:
-            if conf in summary:
-                summary[conf] = cnt
+        feats = query.all()
+        sector_map = self._get_symbol_sector_map()
+        search_q = (search or '').strip().lower()
 
-        # Sorting & pagination
-        query = query.order_by(EpFeature.ep_score.desc())
-        if limit is not None:
-            query = query.limit(limit)
-        if offset is not None:
-            query = query.offset(offset)
+        # Pre-filter by symbol or sector if search query provided
+        if search_q:
+            feats = [
+                f for f in feats
+                if search_q in (f.symbol or '').lower()
+                or search_q in (sector_map.get((f.symbol or '').upper(), '')).lower()
+            ]
+
+        total_count = len(feats)
+        if offset is not None or limit is not None:
+            start = max(0, int(offset or 0))
+            end = (start + int(limit)) if limit is not None else None
+            page_feats = feats[start:end]
+        else:
+            page_feats = feats
+
+        page_symbols = [f.symbol for f in page_feats]
+
+        # Batch fetch latest close price from DailyBar
+        close_map: Dict[str, float] = {}
+        if page_symbols:
+            try:
+                bar_rows = db.session.query(DailyBar.symbol, DailyBar.close).filter(
+                    DailyBar.symbol.in_(page_symbols),
+                    DailyBar.trade_date == latest_date
+                ).all()
+                for sym_b, cl_b in bar_rows:
+                    if sym_b not in close_map and cl_b is not None:
+                        close_map[sym_b] = round(float(cl_b), 2)
+                missing_syms = [s for s in page_symbols if s not in close_map]
+                if missing_syms:
+                    subq = db.session.query(
+                        DailyBar.symbol, db.func.max(DailyBar.trade_date).label("max_dt")
+                    ).filter(DailyBar.symbol.in_(missing_syms)).group_by(DailyBar.symbol).subquery()
+                    for sym_b, cl_b in db.session.query(DailyBar.symbol, DailyBar.close).join(
+                        subq, db.and_(DailyBar.symbol == subq.c.symbol, DailyBar.trade_date == subq.c.max_dt)
+                    ).all():
+                        if cl_b is not None:
+                            close_map[sym_b] = round(float(cl_b), 2)
+            except Exception:
+                pass
+
+        # Batch fetch recent prior EP score (only within last 7 days so deltas stay meaningful)
+        prev_score_map: Dict[str, float] = {}
+        if page_symbols:
+            try:
+                prev_cutoff = latest_date - timedelta(days=7)
+                prev_rows = EpFeature.query.filter(
+                    EpFeature.symbol.in_(page_symbols),
+                    EpFeature.feature_date < latest_date,
+                    EpFeature.feature_date >= prev_cutoff
+                ).order_by(EpFeature.feature_date.desc()).all()
+                for pf in prev_rows:
+                    if pf.symbol not in prev_score_map:
+                        prev_score_map[pf.symbol] = pf.ep_score
+            except Exception:
+                pass
 
         listings = []
-        for feat in query.all():
+        for feat in page_feats:
             item = feat.to_dict()
             if item.get("price_change_pct") is None:
                 item["price_change_pct"] = item.get("gap_pct") or 0.0
-                
-            # Issue 4.5: Query historical EP score to show trend delta
-            # We look for the previous EP record for the same symbol
-            prev_feat = EpFeature.query.filter(
-                EpFeature.symbol == feat.symbol,
-                EpFeature.feature_date < latest_date
-            ).order_by(EpFeature.feature_date.desc()).first()
-            if prev_feat:
-                item["prev_ep_score"] = prev_feat.ep_score
-            else:
-                item["prev_ep_score"] = None
-                
+            item["sector"] = sector_map.get((feat.symbol or '').upper(), "Unclassified")
+            item["close_price"] = close_map.get(feat.symbol)
+            item["prev_ep_score"] = prev_score_map.get(feat.symbol)
             listings.append(item)
 
         return {
             "listings": listings,
             "total": total_count,
             "summary": summary,
+            "by_type": by_type,
             "latest_date": latest_date.strftime('%Y-%m-%d')
         }
 
@@ -951,67 +1096,77 @@ class EPService:
         }
 
     def get_ep_themes(self, types_param: str = '') -> List[Dict[str, Any]]:
-        """Group latest EP candidates into themes/sectors."""
+        """Group latest EP candidates into real NSE/BSE sectors with leadership metrics."""
         latest_date = db.session.query(db.func.max(EpFeature.feature_date)).scalar()
         if not latest_date:
             return []
 
-        if types_param.lower() == "all":
-            allowed_types = ['Story EP', 'Volume EP', 'Growth EP', 'Turnaround EP']
+        if types_param and types_param.lower() == "all":
+            allowed_types = ['Story EP', 'Volume EP', 'Growth EP', 'Turnaround EP', 'Delayed EP']
         elif types_param:
-            allowed_types = [t.strip() for t in types_param.split(',')]
+            allowed_types = [t.strip() for t in types_param.split(',') if t.strip()]
         else:
             allowed_types = ['Story EP', 'Volume EP']
 
         features = EpFeature.query.filter(
             EpFeature.feature_date == latest_date,
             EpFeature.ep_type.in_(allowed_types)
-        ).all()
+        ).order_by(EpFeature.ep_score.desc()).all()
 
-        themes_map = {}
+        sector_map = self._get_symbol_sector_map()
+        themes_map: Dict[str, List[Dict[str, Any]]] = {}
         for feat in features:
-            sym = feat.symbol
-            listing = IpoListing.query.filter_by(ticker=sym).first()
-            sect = listing.sector if (listing and listing.sector) else "General Markets"
+            sym = (feat.symbol or "").upper()
+            sect = sector_map.get(sym) or "General Markets"
             themes_map.setdefault(sect, []).append(feat.to_dict())
 
         themes = []
         for sect, items in themes_map.items():
-            avg_score = sum(item["ep_score"] for item in items) / len(items)
+            avg_score = sum((item.get("ep_score") or 0.0) for item in items) / len(items)
+            max_item = max(items, key=lambda i: i.get("ep_score") or 0.0)
             themes.append({
                 "theme": sect,
                 "count": len(items),
                 "avg_score": round(avg_score, 2),
+                "max_score": round(max_item.get("ep_score") or 0.0, 2),
+                "top_symbol": max_item.get("symbol"),
                 "symbols": [item["symbol"] for item in items]
             })
 
-        themes.sort(key=lambda x: x["count"], reverse=True)
+        themes.sort(key=lambda x: (x["count"], x["avg_score"]), reverse=True)
         return themes
 
     def get_ep_sector_rotation(self) -> List[Dict[str, Any]]:
-        """Get sector rotation details blended with active EP watchlist counts."""
-        watchlist_symbols = [r.symbol for r in EpWatchlist.query.filter_by(status='ACTIVE').all()]
-        sectors = [r[0] for r in db.session.query(RrgHistory.sector).distinct().all()]
+        """Get sector rotation details blended with active EP & watchlist counts in O(N)."""
+        sector_map = self._get_symbol_sector_map()
+        watchlist_counts: Dict[str, int] = {}
+        for (sym,) in db.session.query(EpWatchlist.symbol).filter_by(status='ACTIVE').all():
+            sec = sector_map.get(str(sym or "").upper())
+            if sec:
+                watchlist_counts[sec] = watchlist_counts.get(sec, 0) + 1
+
+        # Fetch latest RrgHistory row per sector in a single query
+        subq = db.session.query(
+            RrgHistory.sector, db.func.max(RrgHistory.snapped_at).label("max_snap")
+        ).group_by(RrgHistory.sector).subquery()
+
+        rows = db.session.query(RrgHistory).join(
+            subq, db.and_(RrgHistory.sector == subq.c.sector, RrgHistory.snapped_at == subq.c.max_snap)
+        ).all()
 
         sector_rotation_list = []
-        for sector in sectors:
-            row = RrgHistory.query.filter_by(sector=sector).order_by(RrgHistory.snapped_at.desc()).first()
-            if not row:
+        seen_sectors = set()
+        for row in rows:
+            if row.sector in seen_sectors:
                 continue
-
-            sector_wl_count = 0
-            for sym in watchlist_symbols:
-                listing = IpoListing.query.filter_by(ticker=sym).first()
-                if listing and listing.sector == sector:
-                    sector_wl_count += 1
-
+            seen_sectors.add(row.sector)
             sector_rotation_list.append({
-                "sector": sector,
+                "sector": row.sector,
                 "quadrant": row.quadrant,
                 "score": row.score,
                 "jdk_rs": round(row.jdk_rs, 2),
                 "jdk_rs_momentum": round(row.jdk_rs_momentum, 2),
-                "active_ep_count": sector_wl_count,
+                "active_ep_count": watchlist_counts.get(row.sector, 0),
                 "week": row.week
             })
 
@@ -1031,7 +1186,7 @@ class EPService:
             raise ValueError("Symbol is required")
 
         sb = SugarBaby.query.filter_by(symbol=symbol_upper).first()
-        episode_count = EpFeature.query.filter(EpFeature.symbol == symbol_upper, EpFeature.ep_score >= 0.55).count()
+        episode_count = EpFeature.query.filter(EpFeature.symbol == symbol_upper, EpFeature.ep_score >= 0.40).count()
 
         if sb:
             sb.notes = notes

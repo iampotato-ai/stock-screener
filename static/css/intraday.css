@@ -1,0 +1,674 @@
+/* ==========================================================================
+   MomentumScan Intraday Pro Cockpit (#view-intraday) Stylesheet
+   Scoped under #view-intraday with balanced 2x2 scanners, Full-Width Focus
+   Execution Desk, Day-Range CLOC gauges, Dark/Light parity, and mobile cards.
+   ========================================================================== */
+
+:root {
+  --id-surface: rgba(15, 23, 42, 0.72);
+  --id-surface-elevated: rgba(30, 41, 59, 0.56);
+  --id-surface-subtle: rgba(255, 255, 255, 0.025);
+  --id-border: rgba(148, 163, 184, 0.14);
+  --id-border-strong: rgba(148, 163, 184, 0.28);
+  --id-text-primary: #f1f5f9;
+  --id-text-secondary: #94a3b8;
+  --id-text-muted: #64748b;
+  --id-radius-lg: 12px;
+  --id-radius-md: 8px;
+  --id-radius-sm: 6px;
+}
+
+#view-intraday .intraday-workspace-wrapper {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0.25rem 0 1.25rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+#view-intraday .intraday-container {
+  padding: 0;
+  gap: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+   1. Cockpit Header & Live Session Pill
+   -------------------------------------------------------------------------- */
+#view-intraday .intraday-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: var(--id-surface);
+  border: 1px solid var(--id-border);
+  border-radius: var(--id-radius-lg);
+  margin-bottom: 0;
+}
+
+#view-intraday .id-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+#view-intraday .id-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  font-family: var(--font-display, 'Cabinet Grotesk', sans-serif);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.015em;
+  color: var(--id-text-primary);
+}
+
+#view-intraday .id-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: rgba(59, 130, 246, 0.12);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.26);
+  white-space: nowrap;
+}
+
+#view-intraday .id-sub-row {
+  font-size: 0.76rem;
+  color: var(--id-text-secondary);
+}
+
+#view-intraday .id-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#view-intraday .id-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.68rem;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  border: 1px solid var(--id-border);
+  background: var(--id-surface-subtle);
+  color: var(--id-text-secondary);
+}
+
+#view-intraday .id-session-pill.is-open {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+#view-intraday .id-session-pill.is-closed {
+  background: rgba(245, 158, 11, 0.10);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #fbbf24;
+}
+
+#view-intraday .id-session-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+#view-intraday .id-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  height: auto;
+  border-radius: var(--id-radius-sm);
+}
+
+#view-intraday .id-autosync-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: var(--id-radius-sm);
+  border: 1px solid var(--id-border);
+  background: var(--id-surface-subtle);
+  color: var(--id-text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#view-intraday .id-autosync-toggle input {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   2. 4-Card KPI Intraday Tape Strip
+   -------------------------------------------------------------------------- */
+#view-intraday .id-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+#view-intraday .id-kpi-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--id-surface);
+  border: 1px solid var(--id-border);
+  border-radius: var(--id-radius-md);
+  min-width: 0;
+}
+
+#view-intraday .id-kpi-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#view-intraday .id-kpi-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--id-text-primary);
+}
+
+#view-intraday .id-kpi-sub {
+  font-size: 0.69rem;
+  color: var(--id-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view-intraday .id-kpi-value {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--id-text-primary);
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   3. Isolated Cockpit Lens & Filter Toolbar
+   -------------------------------------------------------------------------- */
+#view-intraday .id-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--id-surface);
+  border: 1px solid var(--id-border);
+  border-radius: var(--id-radius-md);
+}
+
+#view-intraday .intraday-header-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#view-intraday .intraday-chip {
+  padding: 0.28rem 0.68rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid var(--id-border);
+  background: var(--id-surface-subtle);
+  color: var(--id-text-secondary);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+#view-intraday .intraday-chip:hover {
+  border-color: var(--id-border-strong);
+  color: var(--id-text-primary);
+}
+
+#view-intraday .intraday-chip.active {
+  background: var(--accent-blue, #3b82f6);
+  border-color: var(--accent-blue, #3b82f6);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.25);
+}
+
+#view-intraday .id-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+#view-intraday .id-select,
+#view-intraday .id-search-input {
+  padding: 0.28rem 0.55rem;
+  font-size: 0.75rem;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--id-radius-sm);
+  border: 1px solid var(--id-border-strong);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--id-text-primary);
+}
+
+#view-intraday .id-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 145px;
+}
+
+#view-intraday .id-search-wrap i,
+#view-intraday .id-search-wrap svg {
+  position: absolute;
+  left: 0.5rem;
+  color: var(--id-text-muted);
+  pointer-events: none;
+}
+
+#view-intraday .id-search-input {
+  padding-left: 1.65rem;
+  width: 165px;
+}
+
+/* --------------------------------------------------------------------------
+   4. Balanced 2x2 Tactical Scanners Grid
+   -------------------------------------------------------------------------- */
+#view-intraday .intraday-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+#view-intraday .intraday-widget {
+  background: var(--id-surface);
+  border: 1px solid var(--id-border);
+  border-radius: var(--id-radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 350px;
+  box-shadow: none;
+  min-width: 0;
+}
+
+#view-intraday .intraday-widget.collapsed {
+  height: auto;
+}
+
+#view-intraday .widget-header {
+  padding: 0.65rem 0.9rem;
+  font-weight: 600;
+  font-size: 0.86rem;
+  border-bottom: 1px solid var(--id-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--id-text-primary);
+  background: var(--id-surface-subtle);
+  cursor: pointer;
+}
+
+#view-intraday .widget-header-sub {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--id-text-muted);
+  margin-left: 0.45rem;
+}
+
+#view-intraday .widget-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.45rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+#view-intraday .widget-table-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.35rem;
+  border-bottom: 1px solid var(--id-border);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--id-text-muted);
+  user-select: none;
+}
+
+#view-intraday .intraday-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.45rem;
+  border-radius: var(--id-radius-sm);
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+#view-intraday .intraday-item:hover {
+  background: var(--id-surface-elevated);
+}
+
+#view-intraday .intraday-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#view-intraday .intraday-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+#view-intraday .intraday-item-ticker {
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: var(--id-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view-intraday .intraday-item-subrow {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  color: var(--id-text-secondary);
+}
+
+#view-intraday .intraday-num-col {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   5. Full-Width Focus & Watchlist Execution Desk (#widget-focus)
+   -------------------------------------------------------------------------- */
+#view-intraday .id-focus-panel {
+  background: var(--id-surface);
+  border: 1px solid var(--id-border);
+  border-radius: var(--id-radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#view-intraday .id-focus-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+#view-intraday .id-focus-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+#view-intraday .id-focus-table th {
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--id-text-muted);
+  border-bottom: 1px solid var(--id-border);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#view-intraday .id-focus-table th.num,
+#view-intraday .id-focus-table td.num {
+  text-align: right;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-intraday .id-focus-table td {
+  padding: 0.52rem 0.75rem;
+  border-bottom: 1px solid var(--id-border);
+  color: var(--id-text-primary);
+  vertical-align: middle;
+}
+
+#view-intraday .id-focus-row {
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+#view-intraday .id-focus-row:hover {
+  background: var(--id-surface-elevated);
+}
+
+#view-intraday .id-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+#view-intraday .id-badge.wl {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.32);
+}
+
+#view-intraday .id-badge.deal {
+  background: rgba(168, 85, 247, 0.16);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.32);
+}
+
+#view-intraday .id-crit-pill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  line-height: 1.2;
+}
+
+#view-intraday .id-crit-pill.G { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+#view-intraday .id-crit-pill.V { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+#view-intraday .id-crit-pill.R { background: rgba(249, 115, 22, 0.15); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.3); }
+#view-intraday .id-crit-pill.C { background: rgba(139, 92, 246, 0.15); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); }
+
+/* Inline Day Range CLOC Gauge */
+#view-intraday .id-cloc-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 96px;
+}
+
+#view-intraday .id-cloc-track {
+  position: relative;
+  width: 56px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+#view-intraday .id-cloc-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+#view-intraday .id-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+#view-intraday .id-icon-btn {
+  background: var(--id-surface-subtle);
+  border: 1px solid var(--id-border);
+  color: var(--id-text-secondary);
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+#view-intraday .id-icon-btn:hover {
+  border-color: var(--accent-blue, #3b82f6);
+  color: #60a5fa;
+}
+
+/* --------------------------------------------------------------------------
+   6. Responsive Tablet / Mobile (<= 1024px & <= 768px)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  #view-intraday .id-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #view-intraday .intraday-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  #view-intraday .id-filter-controls {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  #view-intraday .id-search-wrap,
+  #view-intraday .id-search-input {
+    width: 100%;
+    flex: 1;
+  }
+
+  #view-intraday .intraday-widget {
+    height: 310px;
+  }
+
+  /* Transform Execution Table rows cleanly into readable mobile cards */
+  #view-intraday .id-focus-table thead {
+    display: none;
+  }
+
+  #view-intraday .id-focus-table,
+  #view-intraday .id-focus-table tbody,
+  #view-intraday .id-focus-table tr,
+  #view-intraday .id-focus-table td {
+    display: block;
+    width: 100%;
+  }
+
+  #view-intraday .id-focus-table tr {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--id-border);
+  }
+
+  #view-intraday .id-focus-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.22rem 0;
+    border-bottom: none;
+    text-align: right;
+  }
+
+  #view-intraday .id-focus-table td::before {
+    content: attr(data-label);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--id-text-muted);
+    text-transform: uppercase;
+    margin-right: 0.75rem;
+    text-align: left;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   7. Light Theme Parity
+   -------------------------------------------------------------------------- */
+body[data-theme="light"] #view-intraday {
+  --id-surface: rgba(255, 255, 255, 0.94);
+  --id-surface-elevated: rgba(241, 245, 249, 0.96);
+  --id-surface-subtle: rgba(15, 23, 42, 0.035);
+  --id-border: rgba(15, 23, 42, 0.12);
+  --id-border-strong: rgba(15, 23, 42, 0.24);
+  --id-text-primary: #0f172a;
+  --id-text-secondary: #475569;
+  --id-text-muted: #64748b;
+}
+
+body[data-theme="light"] #view-intraday .id-select,
+body[data-theme="light"] #view-intraday .id-search-input {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.2);
+}
+
+body[data-theme="light"] #view-intraday .id-session-pill.is-open {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+body[data-theme="light"] #view-intraday .id-session-pill.is-closed {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+body[data-theme="light"] #view-intraday .id-scope-badge {
+  color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.1);
+}
+
+body[data-theme="light"] #view-intraday .id-badge.wl { color: #b45309; }
+body[data-theme="light"] #view-intraday .id-badge.deal { color: #7e22ce; }
+body[data-theme="light"] #view-intraday .id-crit-pill.G { color: #047857; }
+body[data-theme="light"] #view-intraday .id-crit-pill.V { color: #1d4ed8; }
+body[data-theme="light"] #view-intraday .id-crit-pill.R { color: #c2410c; }
+body[data-theme="light"] #view-intraday .id-crit-pill.C { color: #6d28d9; }

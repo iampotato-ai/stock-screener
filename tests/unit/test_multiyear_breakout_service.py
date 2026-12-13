@@ -195,3 +195,156 @@ class TestMultiyearBreakoutService:
         assert len(results) == 1
         assert results[0]["symbol"] == "QUALIFY"
         assert results[0]["years_below_ath"] >= 8.0
+
+    def test_failed_breakout_rejected_by_hold_guard(self):
+        """Breakouts that reverse more than 1% below prior ATH are rejected when require_hold=True."""
+        from datetime import date, timedelta
+        from app.services.multiyear_breakout_service import compute_single_breakout
+
+        start = date(2016, 1, 1)
+        bars = []
+        cur = start
+        while len(bars) < 2200:
+            if cur.weekday() < 5:
+                i = len(bars)
+                if i == 0:
+                    close = 500.0
+                elif i == 2195:
+                    close = 520.0  # breakout inside window
+                elif i == 2199:
+                    close = 470.0  # fell 6% back below prior ATH
+                else:
+                    close = 400.0 + (i % 20)
+                bars.append({
+                    "date": cur.strftime("%Y-%m-%d"),
+                    "open": close - 1.0,
+                    "high": close + 2.0,
+                    "low": close - 2.0,
+                    "close": close,
+                    "volume": 300000 if i == 2195 else 100000,
+                })
+            cur += timedelta(days=1)
+
+        assert compute_single_breakout("FAILED", bars, min_base_years=5, breakout_window_days=10, require_hold=True) is None
+        unheld = compute_single_breakout("FAILED", bars, min_base_years=5, breakout_window_days=10, require_hold=False)
+        assert unheld is not None
+        assert unheld["pct_above_ath"] < 0
+
+    def test_volume_surge_requires_1_5x_and_populates_risk_fields(self):
+        """Volume confirmation requires >= 1.5x avg and populates stop_loss / stop_risk_pct / vol_ratio."""
+        from datetime import date, timedelta
+        from app.services.multiyear_breakout_service import compute_single_breakout
+
+        start = date(2016, 1, 1)
+        bars = []
+        cur = start
+        while len(bars) < 1600:
+            if cur.weekday() < 5:
+                i = len(bars)
+                if i == 0:
+                    close = 100.0
+                elif i >= 1595:
+                    close = 106.0
+                else:
+                    close = 80.0 + (i % 10)
+                vol = 120000 if i == 1595 else 100000  # 1.2x < 1.5x
+                bars.append({
+                    "date": cur.strftime("%Y-%m-%d"),
+                    "open": close - 1.0,
+                    "high": close + 1.0,
+                    "low": close - 2.0,
+                    "close": close,
+                    "volume": vol,
+                })
+            cur += timedelta(days=1)
+
+        res_low_vol = compute_single_breakout("LOWVOL", bars, min_base_years=3, breakout_window_days=10)
+        assert res_low_vol is not None
+        assert res_low_vol["vol_ratio"] == 1.2
+        assert res_low_vol["volume_confirmed"] is False
+        assert res_low_vol["stop_loss"] < res_low_vol["current_price"]
+        assert res_low_vol["stop_risk_pct"] >= 0.5
+
+        bars[1595]["volume"] = 200000  # 2.0x >= 1.5x
+        res_hi_vol = compute_single_breakout("HIVOL", bars, min_base_years=3, breakout_window_days=10)
+        assert res_hi_vol is not None
+        assert res_hi_vol["vol_ratio"] == 2.0
+        assert res_hi_vol["volume_confirmed"] is True
+
+    def test_rolling_high_breakout_and_approaching_ath(self):
+        """Rolling 5Y resistance breakout works below decade ATH, and <=5% below ATH enters approaching coils."""
+        from datetime import date, timedelta
+        from app.services.multiyear_breakout_service import compute_rolling_high_breakout, compute_approaching_ath
+
+        start = date(2015, 1, 1)
+        bars = []
+        cur = start
+        while len(bars) < 2200:
+            if cur.weekday() < 5:
+                i = len(bars)
+                if i == 0:
+                    close = 900.0  # Old decade peak > 5y ago
+                elif i == 1300:
+                    close = 400.0  # Interim resistance inside 5Y window
+                elif i >= 2196:
+                    close = 430.0  # Breaks above 5Y resistance (400), still below 900 ATH
+                else:
+                    close = 300.0 + (i % 15)
+                bars.append({
+                    "date": cur.strftime("%Y-%m-%d"),
+                    "open": close - 1.0,
+                    "high": close + 2.0,
+                    "low": close - 2.0,
+                    "close": close,
+                    "volume": 250000 if i == 2196 else 100000,
+                })
+            cur += timedelta(days=1)
+
+        res_bo = compute_rolling_high_breakout("ROLLBO", bars, min_base_years=5, breakout_window_days=10)
+        assert res_bo is not None
+        assert res_bo["prior_ath_price"] == 400.0
+        assert "Res BO" in res_bo["breakout_type"]
+        assert res_bo["volume_confirmed"] is True
+
+        # Now test Approaching ATH within -3% below ATH
+        bars[-1]["close"] = 873.0  # 3% below 900.0 ATH
+        bars[-1]["low"] = 860.0
+        coil = compute_approaching_ath("COIL", bars, min_base_years=3, max_distance_pct=5.0)
+        assert coil is not None
+        assert coil["breakout_type"] == "Approaching ATH"
+        assert -5.0 <= coil["pct_above_ath"] <= 0.0
+
+    def test_get_multiyear_detail_returns_weekly_bars_and_phases(self, monkeypatch):
+        """get_multiyear_detail builds weekly bars and 4-phase checklist for breakout inspector modal."""
+        from datetime import date, timedelta
+        from app.services.multiyear_breakout_service import get_multiyear_detail
+
+        start = date(2017, 1, 1)
+        bars = []
+        cur = start
+        while len(bars) < 1500:
+            if cur.weekday() < 5:
+                i = len(bars)
+                close = 200.0 if i == 0 else (210.0 if i >= 1496 else 150.0 + (i % 10))
+                bars.append({
+                    "date": cur.strftime("%Y-%m-%d"),
+                    "open": close - 1.0,
+                    "high": close + 2.0,
+                    "low": close - 2.0,
+                    "close": close,
+                    "volume": 250000 if i == 1496 else 100000,
+                })
+            cur += timedelta(days=1)
+
+        monkeypatch.setattr("app.services.multiyear_breakout_service._fetch_max_history", lambda sym: bars)
+        monkeypatch.setattr("app.services.multiyear_breakout_service._fetch_nifty_history", lambda: bars)
+        monkeypatch.setattr("app.services.multiyear_breakout_service._fetch_tv_ath_universe", lambda force_refresh=False: {
+            "DETAILTEST": {"sector": "Industrials", "market_cap_cr": 4500.0, "turnover_cr": 12.5}
+        })
+
+        detail = get_multiyear_detail("DETAILTEST", min_base_years=3, breakout_window_days=10)
+        assert detail is not None
+        assert detail["symbol"] == "DETAILTEST"
+        assert len(detail["phases"]) == 4
+        assert len(detail["weekly_history"]) > 100
+        assert detail["sector"] == "Industrials"

@@ -36,8 +36,12 @@ class InstitutionalAnalyzer:
 
         try:
             # 1. Mutual Fund Increased Holdings (+5 points)
-            mf_holding_change_pct = stock_data.get('mf_holding_change_pct', 0)  # % change in MF holdings
-            if mf_holding_change_pct >= 10:
+            mf_missing = stock_data.get('_missing_mf_change', False) or stock_data.get('mf_holding_change_pct') is None
+            mf_holding_change_pct = 0.0 if mf_missing else stock_data.get('mf_holding_change_pct', 0)
+            if mf_missing:
+                details['criteria_not_met'].append('MF/DII Holding Change Unavailable')
+                details['points_breakdown']['mf_increased'] = 0
+            elif mf_holding_change_pct >= 10:
                 score += 5
                 details['criteria_met'].append(f'Significant MF Buying (+{mf_holding_change_pct:.1f}%)')
                 details['points_breakdown']['mf_increased'] = 5
@@ -95,20 +99,24 @@ class InstitutionalAnalyzer:
                 details['points_breakdown']['fii_buying'] = 0
 
             # 3. Promoter Buying (+3 points)
+            promoter_missing = stock_data.get('_missing_promoter_change', False) or stock_data.get('promoter_holding_change_pct') is None
             promoter_buy_qty = stock_data.get('promoter_buy_qty', 0)  # Number of shares bought
-            promoter_holding_change_pct = stock_data.get('promoter_holding_change_pct', 0)  # % change
-            if promoter_buy_qty > 100000 or promoter_holding_change_pct > 2:
+            promoter_holding_change_pct = 0.0 if promoter_missing else stock_data.get('promoter_holding_change_pct', 0)
+            if promoter_buy_qty > 100000 or (not promoter_missing and promoter_holding_change_pct > 2):
                 score += 3
                 details['criteria_met'].append(f'Promoter Buying Activity Detected')
                 details['points_breakdown']['promoter_buying'] = 3
-            elif promoter_buy_qty > 10000 or promoter_holding_change_pct > 0:
+            elif promoter_buy_qty > 10000 or (not promoter_missing and promoter_holding_change_pct > 0):
                 score += 2
                 details['criteria_met'].append(f'Some Promoter Buying')
                 details['points_breakdown']['promoter_buying'] = 2
-            elif promoter_holding_change_pct == 0:
+            elif not promoter_missing and promoter_holding_change_pct == 0:
                 score += 1  # Holding steady is neutral-positive
                 details['criteria_met'].append(f'Promoter Holding Steady')
                 details['points_breakdown']['promoter_buying'] = 1
+            elif promoter_missing:
+                details['criteria_not_met'].append('Promoter Flow Unavailable')
+                details['points_breakdown']['promoter_buying'] = 0
             else:
                 # Promoter selling
                 if promoter_holding_change_pct > -2:

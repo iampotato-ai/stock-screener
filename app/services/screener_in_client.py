@@ -167,6 +167,7 @@ class ScreenerInClient:
 
         soup = BeautifulSoup(html, 'html.parser')
 
+        profile_docs = self._parse_company_profile_and_docs(soup)
         result = {
             'symbol': symbol,
             'source': 'Screener.in',
@@ -175,6 +176,13 @@ class ScreenerInClient:
             'shareholding': self._parse_shareholding(soup),
             'cash_flow': self._parse_cash_flow(soup),
             'profit_loss': self._parse_profit_loss(soup),
+            'about': profile_docs.get('about', ''),
+            'sector': profile_docs.get('sector', ''),
+            'industry': profile_docs.get('industry', ''),
+            'indices': profile_docs.get('indices', []),
+            'announcements': profile_docs.get('announcements', []),
+            'concalls': profile_docs.get('concalls', []),
+            'credit_ratings': profile_docs.get('credit_ratings', []),
         }
 
         return result
@@ -287,13 +295,13 @@ class ScreenerInClient:
             label = re.sub(r'[^a-z0-9]', '', _clean(tds[0].get_text()).lower())
             values = [_clean(td.get_text()).replace(',', '').replace('%', '') for td in tds[1:]]
 
-            if 'sales' in label or 'revenue' in label:
+            if ('sales' in label or 'revenue' in label) and 'growth' not in label and sales_row is None:
                 sales_row = values
-            elif 'netprofit' in label:
+            elif 'netprofit' in label and 'growth' not in label and profit_row is None:
                 profit_row = values
-            elif 'eps' in label or 'earningspershare' in label:
+            elif ('eps' in label or 'earningspershare' in label) and 'growth' not in label and eps_row is None:
                 eps_row = values
-            elif 'opm' in label or 'operatingprofitmargin' in label:
+            elif ('opm' in label or 'operatingprofitmargin' in label) and 'growth' not in label and opm_row is None:
                 opm_row = values
 
         if not sales_row and not profit_row:
@@ -346,6 +354,140 @@ class ScreenerInClient:
         results.sort(key=lambda x: x['date_key'])
         return results[-8:]  # Last 8 quarters
 
+    def _parse_company_profile_and_docs(self, soup) -> Dict[str, Any]:
+        """Parse company bio, sector/index membership, announcements, concalls, and ratings."""
+        out: Dict[str, Any] = {
+            'about': '',
+            'sector': '',
+            'industry': '',
+            'indices': [],
+            'announcements': [],
+            'concalls': [],
+            'credit_ratings': [],
+        }
+
+        prof = soup.select_one('.company-profile')
+        if prof:
+            about_el = prof.select_one('.about')
+            if about_el:
+                # Clone text without citation superscripts like [1]
+                about_parts = []
+                for p in about_el.find_all('p') or [about_el]:
+                    for sup in p.find_all('sup'):
+                        sup.decompose()
+                    txt = _clean(p.get_text(' '))
+                    if txt and 'run queries' not in txt.lower():
+                        about_parts.append(txt)
+                out['about'] = ' '.join(about_parts).strip()
+
+            # Check Business Profile key points if About is short
+            key_pts = prof.select_one('.commentary')
+            if key_pts and len(out['about']) < 180:
+                for p in key_pts.find_all('p'):
+                    for sup in p.find_all('sup'):
+                        sup.decompose()
+                    txt = _clean(p.get_text(' '))
+                    if txt and txt not in out['about']:
+                        out['about'] = f"{out['about']} {txt}".strip() if out['about'] else txt
+                        break
+
+        peers = soup.find('section', id='peers')
+        if peers:
+            # Breadcrumb sector/industry links appear before index dropdown
+            for p_sub in peers.select('p.sub'):
+                links = [_clean(a.get_text()) for a in p_sub.find_all('a') if _clean(a.get_text())]
+                if links and not out['sector']:
+                    out['sector'] = links[0]
+                    if len(links) > 1:
+                        out['industry'] = links[-1]
+                    break
+            idx_links = peers.select('.dropdown-content a')
+            out['indices'] = [_clean(a.get_text()) for a in idx_links if _clean(a.get_text())][:10]
+
+        docs = soup.find('section', id='documents')
+        if not docs:
+            return out
+
+        def _abs_url(href: str) -> str:
+            if not href:
+                return ''
+            return href if href.startswith('http') else f"{self.BASE_URL}{href}"
+
+        for block in docs.select('.documents, .concalls'):
+            heading_el = block.find(['h3', 'h4'])
+            heading = _clean(heading_el.get_text()).lower() if heading_el else ''
+
+            if 'announcement' in heading:
+                for li in block.select('ul.list-links li, li')[:12]:
+                    a = li.find('a')
+                    if not a:
+                        continue
+                    href = _abs_url(a.get('href', ''))
+                    if 'corp-announcements' in href or _clean(a.get_text()).lower() == 'all':
+                        continue
+                    sub_el = a.select_one('.ink-600, .smaller')
+                    date_iso = ''
+                    date_label = ''
+                    summary = ''
+                    if sub_el:
+                        time_el = sub_el.find('time')
+                        if time_el:
+                            date_iso = (time_el.get('datetime') or '')[:10]
+                            date_label = _clean(time_el.get_text())
+                        sub_txt = _clean(sub_el.get_text(' '))
+                        if date_label and sub_txt.startswith(date_label):
+                            summary = sub_txt[len(date_label):].lstrip(' -–—').strip()
+                        else:
+                            summary = sub_txt
+                        sub_el.extract()
+                    title = _clean(a.get_text(' '))
+                    if title or summary:
+                        out['announcements'].append({
+                            'title': title,
+                            'summary': summary,
+                            'date_iso': date_iso,
+                            'date_label': date_label,
+                            'url': href,
+                        })
+
+            elif 'concall' in heading:
+                for li in block.select('li')[:8]:
+                    divs = li.find_all('div', recursive=False)
+                    quarter_label = _clean(divs[0].get_text()) if divs else ''
+                    if not quarter_label:
+                        continue
+                    entry: Dict[str, Any] = {'quarter': quarter_label}
+                    for a in li.find_all('a'):
+                        label = _clean(a.get_text()).lower()
+                        href = _abs_url(a.get('href', ''))
+                        if 'transcript' in label:
+                            entry['transcript_url'] = href
+                        elif 'ppt' in label:
+                            entry['ppt_url'] = href
+                        elif 'rec' in label:
+                            entry['rec_url'] = href
+                    btn = li.find('button')
+                    if btn and btn.get('data-url'):
+                        entry['summary_url'] = _abs_url(btn.get('data-url'))
+                    out['concalls'].append(entry)
+
+            elif 'credit rating' in heading:
+                for li in block.select('li')[:5]:
+                    a = li.find('a')
+                    if not a:
+                        continue
+                    sub_el = a.select_one('.ink-600, .smaller')
+                    sub_txt = _clean(sub_el.get_text(' ')) if sub_el else ''
+                    if sub_el:
+                        sub_el.extract()
+                    out['credit_ratings'].append({
+                        'title': _clean(a.get_text(' ')),
+                        'meta': sub_txt,
+                        'url': _abs_url(a.get('href', '')),
+                    })
+
+        return out
+
     def _parse_shareholding(self, soup) -> Dict[str, Optional[float]]:
         """
         Parse shareholding pattern from section id='shareholding'.
@@ -357,6 +499,9 @@ class ScreenerInClient:
             'dii_pct': None,
             'public_pct': None,
             'pledge_pct': None,
+            'promoter_change_pct': None,
+            'fii_change_pct': None,
+            'dii_change_pct': None,
         }
 
         section = soup.find('section', id='shareholding')
@@ -377,22 +522,26 @@ class ScreenerInClient:
             if not tds:
                 continue
             label = _clean(tds[0].get_text()).lower()
-            # Get the most recent (last) column value
             values = [_clean(td.get_text()).replace(',', '').replace('%', '') for td in tds[1:]]
-            latest_val = None
-            # Walk from right to find the latest non-empty value
-            for v in reversed(values):
-                parsed = _parse_number_value(v)
-                if parsed is not None:
-                    latest_val = parsed
-                    break
+            parsed_series = [p for v in values for p in [_parse_number_value(v)] if p is not None]
+            latest_val = parsed_series[-1] if parsed_series else None
+            prev_val = parsed_series[-2] if len(parsed_series) >= 2 else None
 
             if 'promoter' in label and 'pledge' not in label:
                 shareholding['promoter_pct'] = latest_val
+                if latest_val is not None and prev_val is not None:
+                    shareholding['promoter_change_pct'] = round(latest_val - prev_val, 2)
             elif 'fii' in label or 'foreign' in label:
                 shareholding['fii_pct'] = latest_val
+                if latest_val is not None and prev_val is not None:
+                    shareholding['fii_change_pct'] = round(latest_val - prev_val, 2)
             elif 'dii' in label or 'domestic' in label:
                 shareholding['dii_pct'] = latest_val
+                if latest_val is not None and prev_val is not None:
+                    if prev_val > 0:
+                        shareholding['dii_change_pct'] = round(((latest_val - prev_val) / prev_val) * 100.0, 2)
+                    else:
+                        shareholding['dii_change_pct'] = round(latest_val - prev_val, 2)
             elif 'public' in label or 'others' in label:
                 shareholding['public_pct'] = latest_val
 
@@ -589,6 +738,19 @@ class ScreenerInClient:
         # Promoter Pledge %
         if shareholding.get('pledge_pct') is not None:
             result['promoter_pledged_pct'] = shareholding['pledge_pct']
+
+        # Institutional (FII / DII-MF / Promoter QoQ trends)
+        if shareholding.get('fii_pct') is not None:
+            result['fii_holding_pct'] = shareholding['fii_pct']
+        if shareholding.get('dii_change_pct') is not None:
+            result['mf_holding_change_pct'] = shareholding['dii_change_pct']
+        elif shareholding.get('fii_change_pct') is not None and shareholding.get('fii_change_pct', 0) > 0:
+            result['mf_holding_change_pct'] = shareholding['fii_change_pct']
+        if shareholding.get('promoter_change_pct') is not None:
+            result['promoter_holding_change_pct'] = shareholding['promoter_change_pct']
+        if shareholding.get('fii_change_pct') is not None and shareholding.get('fii_change_pct', 0) > 0:
+            # Estimate positive FII flow tier when Screener shows quarterly accumulation
+            result.setdefault('fii_net_buy_cr', round(shareholding['fii_change_pct'] * 40.0, 2))
 
         # Operating margin
         if pl.get('operating_margin') is not None:

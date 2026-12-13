@@ -40,14 +40,21 @@ def cleanup_temp_db():
 @pytest.fixture
 def client():
     from app.extensions import db
-    try:
-        db.session.remove()
-        db.engine.dispose()
-    except Exception:
-        pass
+    with flask_app.app_context():
+        try:
+            db.session.remove()
+            db.engine.dispose()
+        except Exception:
+            pass
     flask_app.config['TESTING'] = True
     with flask_app.test_client() as client:
         yield client
+    with flask_app.app_context():
+        try:
+            db.session.remove()
+            db.engine.dispose()
+        except Exception:
+            pass
 
 def test_scoring_helpers():
     # 1. Test Neglect Score
@@ -517,6 +524,95 @@ def test_ep_refresh_progress_status_endpoint():
     assert status["total"] == 40
     assert status["current_symbol"] == "RELIANCE"
     assert status["stage"] == "analyzing_candidates"
+
+
+def test_ep_themes_sector_and_watchlist_cleanup(client):
+    """Verify EP sector attribution across stripped tickers, comma-type filter, 7d delta guard, and stale cleanup."""
+    from datetime import datetime, timedelta
+    from app.services.ep_service import ep_service
+
+    now_dt = datetime.now().date()
+    today_str = now_dt.strftime("%Y-%m-%d")
+    stale_feat_str = (now_dt - timedelta(days=45)).strftime("%Y-%m-%d")
+    old_wl_str = (now_dt - timedelta(days=20)).strftime("%Y-%m-%d")
+
+    conn = orig_connect(db_path)
+    c = conn.cursor()
+    c.execute("DELETE FROM ep_features")
+    c.execute("DELETE FROM ep_watchlist")
+    c.execute("DELETE FROM ipo_listings")
+    c.execute("DELETE FROM daily_bars")
+
+    # Seed IpoListing with .NS suffix while EpFeature uses stripped clean ticker
+    c.execute(
+        "INSERT INTO ipo_listings (ticker, company_name, listing_date, issue_price, listing_open, listing_close, exchange, sector, issue_size_cr, lot_size, gmp_at_listing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("TESTGROWTH.NS", "Test Growth Ltd", today_str, 100.0, 110.0, 112.0, "NSE", "Capital Goods", 500.0, 10, 0.0),
+    )
+    c.execute(
+        "INSERT INTO daily_bars (symbol, exchange, trade_date, open, high, low, close, volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        ("TESTGROWTH", "NSE", today_str, 108.0, 115.0, 107.0, 114.5, 500000),
+    )
+    c.execute(
+        """INSERT INTO ep_features (
+            symbol, exchange, feature_date, perf_3m, perf_6m, range_60d_pct, avg_vol_rank,
+            neglect_score, has_result, revenue_growth, profit_growth, has_corp_event,
+            event_type, catalyst_score, gap_pct, rel_volume, close_loc, repricing_score,
+            ep_score, ep_type, confidence, market_cap_cr, avg_turnover_cr, float_days, price_change_pct
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        ("TESTGROWTH", "NSE", stale_feat_str, 0.0, 0.0, 10.0, 0.5, 0.5, 0, 0.0, 0.0, 0, "BEAT", 0.5, 1.0, 2.0, 0.5, 0.4, 0.25, "Volume EP", "LOW", 1200.0, 10.0, 0.0, 1.0),
+    )
+    c.execute(
+        """INSERT INTO ep_features (
+            symbol, exchange, feature_date, perf_3m, perf_6m, range_60d_pct, avg_vol_rank,
+            neglect_score, has_result, revenue_growth, profit_growth, has_corp_event,
+            event_type, catalyst_score, gap_pct, rel_volume, close_loc, repricing_score,
+            ep_score, ep_type, confidence, market_cap_cr, avg_turnover_cr, float_days, price_change_pct
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        ("TESTGROWTH", "NSE", today_str, -5.0, -10.0, 12.0, 0.4, 0.65, 1, 140.0, 210.0, 0, "BLOWOUT_EARNINGS", 0.90, 6.0, 8.0, 0.92, 0.80, 0.52, "Growth EP", "HIGH", 1200.0, 25.0, 0.0, 9.5),
+    )
+    # Seed 1 stale un-noted watchlist row & 1 user-noted watchlist row
+    c.execute(
+        "INSERT INTO ep_watchlist (symbol, exchange, catalyst_date, ep_type, status, ep_score, entry_price, stop_price, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("STALEAUTO", "NSE", old_wl_str, "Volume EP", "ACTIVE", 0.38, 100.0, 92.0, ""),
+    )
+    c.execute(
+        "INSERT INTO ep_watchlist (symbol, exchange, catalyst_date, ep_type, status, ep_score, entry_price, stop_price, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("KEPTUSER", "NSE", old_wl_str, "Growth EP", "ACTIVE", 0.52, 200.0, 185.0, "High conviction hold"),
+    )
+    conn.commit()
+    conn.close()
+
+    ep_service._sector_map_cache = {}
+    ep_service._sector_map_ts = 0.0
+
+    # Verify default 0.35 threshold, stripped sector match, close_price hydration, and >7d delta suppression
+    res_today = client.get("/api/ep/today?ep_type=Growth%20EP,Turnaround%20EP")
+    assert res_today.status_code == 200
+    today_json = res_today.get_json()
+    assert today_json["total"] == 1
+    row = today_json["listings"][0]
+    assert row["symbol"] == "TESTGROWTH"
+    assert row["sector"] == "Capital Goods"
+    assert row["close_price"] == 114.5
+    assert row["prev_ep_score"] is None
+
+    # Themes resolves real sector rather than "General Markets"
+    res_themes = client.get("/api/ep/themes?types=all")
+    assert res_themes.status_code == 200
+    themes = res_themes.get_json()["themes"]
+    assert any(t["theme"] == "Capital Goods" and "TESTGROWTH" in t["symbols"] for t in themes)
+
+    # Cleanup archives stale blank-note auto-adds but preserves user-noted rows
+    res_clean = client.post("/api/ep/watchlist/cleanup-stale", json={"max_age_days": 14})
+    assert res_clean.status_code == 200
+    assert res_clean.get_json()["archived_count"] == 1
+
+    res_wl = client.get("/api/ep/watchlist")
+    assert res_wl.status_code == 200
+    wl_syms = [w["symbol"] for w in res_wl.get_json()["watchlist"]]
+    assert "KEPTUSER" in wl_syms
+    assert "STALEAUTO" not in wl_syms
+
 
 
 

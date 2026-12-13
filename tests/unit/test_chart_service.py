@@ -8,6 +8,12 @@ from app.services.chart_service import (
     get_ohlcv,
     compute_indicators,
     compare_symbols,
+    compute_trader_telemetry,
+    get_benchmark_ohlcv,
+    get_chart_research_bundle,
+    clear_research_cache,
+    _build_quarterly_matrix,
+    _compute_management_trust,
     _aggregate_bars,
     _calc_sma,
     _calc_ema,
@@ -287,3 +293,77 @@ def test_chart_page_route(client):
     assert res.status_code == 200
     assert b"MomentumScan" in res.data
     assert b"vela" in res.data.lower()
+
+
+def test_compute_trader_telemetry():
+    bars = sample_daily_data(70)
+    # Force a sharp volume pocket pivot on last bar
+    bars[-1]["close"] = bars[-2]["close"] * 1.04
+    bars[-1]["high"] = bars[-1]["close"] * 1.01
+    bars[-1]["low"] = bars[-2]["close"] * 1.00
+    bars[-1]["volume"] = 250000
+    tel = compute_trader_telemetry("TEST", bars)
+    assert tel["adr_pct"] > 0
+    assert tel["turnover_cr"] > 0
+    assert tel["uc_price"] > bars[-2]["close"]
+    assert tel["lc_price"] < bars[-2]["close"]
+    assert tel["hvy_volume"] == 250000
+    assert len(tel["pocket_pivots"]) >= 1
+
+
+def test_quarterly_matrix_and_management_trust():
+    screener_mock = {
+        "ratios": {"market_cap": 42000.0, "pe": 110.0, "roce": 19.2, "debt_to_equity": 0.2},
+        "shareholding": {"promoter_pct": 52.0, "pledge_pct": 0.0},
+        "cash_flow": {"operating": 350.0},
+        "concalls": [{"quarter": "Nov 2026"}],
+        "announcements": [{"title": "Capex Block Commissioned"}],
+        "quarterly_results": [
+            {"quarter": "Dec 2024", "date_key": "2024-12-31", "revenue": 400.0, "net_profit": 40.0, "eps": 2.0, "opm": 20.0},
+            {"quarter": "Mar 2025", "date_key": "2025-03-31", "revenue": 420.0, "net_profit": 45.0, "eps": 2.2, "opm": 21.0},
+            {"quarter": "Jun 2025", "date_key": "2025-06-30", "revenue": 480.0, "net_profit": 55.0, "eps": 2.7, "opm": 24.0},
+            {"quarter": "Sep 2025", "date_key": "2025-09-30", "revenue": 520.0, "net_profit": 70.0, "eps": 3.4, "opm": 25.0},
+            {"quarter": "Dec 2025", "date_key": "2025-12-31", "revenue": 500.0, "net_profit": 62.0, "eps": 3.0, "opm": 24.0},
+            {"quarter": "Mar 2026", "date_key": "2026-03-31", "revenue": 540.0, "net_profit": 72.0, "eps": 3.5, "opm": 26.0},
+            {"quarter": "Jun 2026", "date_key": "2026-06-30", "revenue": 560.0, "net_profit": 78.0, "eps": 3.8, "opm": 26.0},
+            {"quarter": "Sep 2026", "date_key": "2026-09-30", "revenue": 647.0, "net_profit": 96.0, "eps": 4.5, "opm": 28.0},
+        ],
+    }
+    bars = sample_daily_data(20)
+    matrix = _build_quarterly_matrix(screener_mock, bars)
+    assert len(matrix["rows"]) == 4
+    assert matrix["rows"][0]["fq"] == "Sep-26"
+    assert matrix["rows"][0]["sales"] == 647.0
+    assert matrix["rows"][0]["sales_yoy_pct"] > 20.0
+    assert matrix["consistent"]["sales"] is True
+    assert matrix["consistent"]["pat"] is True
+    assert matrix["accelerating"]["opm"] is True
+
+    trust_clean = _compute_management_trust(screener_mock, matrix, [])
+    assert trust_clean["score"] >= 70
+    screener_pledged = {**screener_mock, "shareholding": {"promoter_pct": 20.0, "pledge_pct": 35.0}, "ratios": {"debt_to_equity": 2.2}}
+    trust_risky = _compute_management_trust(screener_pledged, matrix, [])
+    assert trust_risky["score"] < trust_clean["score"]
+
+
+def test_chart_intraday_benchmark_and_research_apis(client):
+    with patch("app.services.chart_service._fetch_intraday_ohlcv") as mock_intra:
+        mock_intra.return_value = [
+            {"time": 1765425300, "open": 100.0, "high": 102.0, "low": 99.5, "close": 101.5, "volume": 5000}
+        ]
+        res = client.get("/api/v1/chart/ohlcv/RELIANCE?interval=15m&range=5d")
+        assert res.status_code == 200
+        assert res.get_json()["interval"] == "15m"
+        assert res.get_json()["count"] == 1
+
+    with patch("app.api.v1.chart.get_benchmark_ohlcv") as mock_bench:
+        mock_bench.return_value = {"key": "CNXSMALLCAP", "label": "CNXSMALLCAP · NSE", "price": 18086.95, "change": -12.0, "change_pct": -0.24, "bars": []}
+        res_b = client.get("/api/v1/chart/benchmark?symbol=CNXSMALLCAP")
+        assert res_b.status_code == 200
+        assert res_b.get_json()["price"] == 18086.95
+
+    with patch("app.api.v1.chart.get_chart_research_bundle") as mock_res:
+        mock_res.return_value = {"symbol": "SAILIFE", "trust": {"score": 82}, "key_triggers": [], "markers": []}
+        res_r = client.get("/api/v1/chart/research/SAILIFE")
+        assert res_r.status_code == 200
+        assert res_r.get_json()["trust"]["score"] == 82

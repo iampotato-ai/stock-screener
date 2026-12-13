@@ -96,19 +96,7 @@ def init_scheduler(app: Flask):
             args=[app]
         )
 
-    # Add Bull Snort refresh job - runs daily at 16:05 (gated behind feature flag)
-    if app.config.get('ENABLE_BULL_SNORT', False):
-        scheduler.add_job(
-            func=refresh_bull_snort,
-            trigger='cron',
-            hour=16,
-            minute=5,
-            timezone='Asia/Kolkata',
-            id='bull_snort_refresh',
-            name='Daily Bull Snort screener refresh',
-            replace_existing=True,
-            args=[app]
-        )
+    # Re-run Bull Snort AFTER daily_bars universe sync finishes (16:35 IST)
 
     # Add Daily Momentum Confidence Score calculation job - runs after market close
     scheduler.add_job(
@@ -480,29 +468,34 @@ def startup_market_cap_warmup(app: Flask):
 
 
 def refresh_bull_snort(app: Flask):
-    """Background task to run Bull Snort screening and cache results."""
+    """Background task to run enhanced Bull Snort screening and cache setups + coils."""
     try:
         with app.app_context():
-            from app.database import get_nse_symbols
-            from app.services.bull_snort_service import screen_bull_snort
+            from app.database import get_nse_symbols_by_marketcap
+            from app.services.bull_snort_service import screen_bull_snort_enhanced
             import pandas as pd
-            symbols = get_nse_symbols()
-            results = screen_bull_snort(
+            symbols = get_nse_symbols_by_marketcap()
+            bundle = screen_bull_snort_enhanced(
                 symbols,
                 vol_avg_period=app.config.get('BULL_SNORT_VOL_AVG_PERIOD', 20),
                 vol_surge_min=app.config.get('BULL_SNORT_VOL_SURGE_MIN', 3.0),
                 close_position_min=app.config.get('BULL_SNORT_CLOSE_POSITION_MIN', 0.65),
                 min_gap_history=app.config.get('BULL_SNORT_MIN_GAP_HISTORY', 10.0),
                 max_current_gap=app.config.get('BULL_SNORT_MAX_CURRENT_GAP', 5.0),
-                allow_yfinance=True
+                lookback_days=5,
+                allow_reclaim=True,
+                include_coils=True,
             )
+            results = bundle['data']
             cache_data = {
                 'data': results,
+                'coils': bundle['coils'],
+                'meta': bundle['meta'],
                 'count': len(results),
                 'refreshed': pd.Timestamp.now().isoformat()
             }
             app.config['BULL_SNORT_CACHE'] = cache_data
-            
+
             # Save cache to instance folder for persistence across restarts
             cache_file = os.path.join(app.instance_path, 'bull_snort_cache.json')
             try:
@@ -513,37 +506,22 @@ def refresh_bull_snort(app: Flask):
             except Exception as e:
                 logger.error(f"Failed to save Bull Snort cache to disk: {e}")
 
-            logger.info(f"Bull Snort background screen completed: {len(results)} signals found")
+            logger.info(
+                f"Bull Snort background screen completed: {len(results)} active setups, "
+                f"{len(bundle['coils'])} coil candidates"
+            )
     except Exception as e:
         logger.error(f"Error in background Bull Snort refresh task: {e}")
 
 
 def refresh_daily_bars_universe(app: Flask):
-    """Background task: download EOD price data for all NSE symbols (>=10B INR mktcap)
-    and upsert into the daily_bars table. Runs daily at 16:15 IST so that Bull Snort
-    and other features that depend on daily_bars always have fresh data."""
+    """Background task: incrementally sync EOD bars for NSE symbols (>=1,000 Cr mktcap)
+    via fast delta sync so Bull Snort and sibling screeners always have fresh daily_bars."""
     try:
         with app.app_context():
-            from app.database import get_nse_symbols_by_marketcap
-            from app.api.v1.legacy_routes import run_historical_backfill
-            from datetime import datetime, timedelta
-
-            # Fetch symbols with mktcap >= 10B INR (same filter as Bull Snort GET endpoint)
-            symbols = get_nse_symbols_by_marketcap(min_marketcap_inr=10_000_000_000)
-            if not symbols:
-                logger.warning("refresh_daily_bars_universe: no symbols from market_cap_cache, skipping")
-                return
-
-            today = datetime.now().strftime("%Y-%m-%d")
-            # Start from 2 years ago to ensure enough history for Bull Snort (needs 230+ bars)
-            start = (datetime.now() - timedelta(days=730)).strftime("%Y-%m-%d")
-
-            logger.info(
-                f"Starting EOD daily_bars universe refresh for {len(symbols)} symbols "
-                f"({start} -> {today})"
-            )
-            run_historical_backfill(symbols=symbols, start_date=start, end_date=today)
-            logger.info("EOD daily_bars universe refresh complete.")
+            from app.services.bull_snort_service import sync_daily_bars_delta
+            stats = sync_daily_bars_delta()
+            logger.info(f"EOD daily_bars universe delta sync complete: {stats}")
     except Exception as e:
         logger.error(f"Error in refresh_daily_bars_universe: {e}")
 
@@ -636,11 +614,11 @@ def refresh_fear_greed_task(app: Flask):
 
 
 def refresh_multiyear_breakout_task(app: Flask):
-    """Background task to run the Multiyear Breakout scanner and cache results."""
+    """Background task to run the enhanced Multiyear Breakout scanner and cache results."""
     try:
         with app.app_context():
             from app.database import get_nse_symbols_by_marketcap
-            from app.services.multiyear_breakout_service import scan_multiyear_breakouts
+            from app.services.multiyear_breakout_service import scan_multiyear_breakouts_enhanced
             import pandas as pd
 
             logger.info("Starting background Multiyear Breakout scan...")
@@ -650,24 +628,31 @@ def refresh_multiyear_breakout_task(app: Flask):
                 logger.warning("refresh_multiyear_breakout_task: no symbols from market_cap_cache, skipping")
                 return
 
-            min_base_years = app.config.get('MULTIYEAR_BREAKOUT_MIN_BASE_YEARS', 5)
+            min_base_years = app.config.get('MULTIYEAR_BREAKOUT_MIN_BASE_YEARS', 3)
             breakout_window_days = app.config.get('MULTIYEAR_BREAKOUT_WINDOW_DAYS', 10)
 
-            results = scan_multiyear_breakouts(
+            bundle = scan_multiyear_breakouts_enhanced(
                 symbols=symbols,
                 min_base_years=min_base_years,
                 breakout_window_days=breakout_window_days,
+                mode="all",
+                include_approaching=True,
             )
 
             cache_data = {
-                'data': results,
-                'count': len(results),
-                'total_scanned': len(symbols),
+                'data': bundle['data'],
+                'approaching': bundle['approaching'],
+                'count': len(bundle['data']),
+                'approaching_count': len(bundle['approaching']),
+                'total_scanned': bundle['total_scanned'],
+                'prefiltered_count': bundle['prefiltered_count'],
+                'scanned_min_base_years': min_base_years,
+                'scanned_window_days': breakout_window_days,
+                'mode': 'all',
                 'refreshed': pd.Timestamp.now().isoformat(),
             }
             app.config['MULTIYEAR_BREAKOUT_CACHE'] = cache_data
 
-            # Persist cache to disk
             cache_file = os.path.join(app.instance_path, 'multiyear_breakout_cache.json')
             try:
                 os.makedirs(os.path.dirname(cache_file), exist_ok=True)
@@ -677,24 +662,27 @@ def refresh_multiyear_breakout_task(app: Flask):
             except Exception as e:
                 logger.error(f"Failed to save Multiyear Breakout cache to disk: {e}")
 
-            logger.info(f"Multiyear Breakout background scan completed: {len(results)} breakouts found")
+            logger.info(
+                f"Multiyear Breakout background scan completed: {len(bundle['data'])} breakouts, "
+                f"{len(bundle['approaching'])} approaching ATH"
+            )
     except Exception as e:
         logger.error(f"Error in background Multiyear Breakout task: {e}")
 
 
 def startup_multiyear_breakout_warmup(app: Flask):
-    """One-shot startup job: check if Multiyear Breakout cache is empty and log status."""
+    """One-shot startup job: warm up Multiyear Breakout cache if empty or missing approaching schema."""
     try:
         with app.app_context():
             cache = app.config.get('MULTIYEAR_BREAKOUT_CACHE')
-            if cache and 'data' in cache and len(cache.get('data', [])) > 0:
+            if cache and 'data' in cache and 'approaching' in cache and len(cache.get('data', [])) + len(cache.get('approaching', [])) > 0:
                 logger.info(
-                    "Startup warm-up: Multiyear Breakout cache has %d entries (refreshed: %s), no warm-up needed.",
-                    len(cache['data']), cache.get('refreshed', 'unknown'),
+                    "Startup warm-up: Multiyear Breakout cache has %d breakouts, %d approaching (refreshed: %s).",
+                    len(cache.get('data', [])), len(cache.get('approaching', [])), cache.get('refreshed', 'unknown'),
                 )
             else:
-                logger.info("Startup warm-up: Multiyear Breakout cache is empty. "
-                            "Will be populated at 16:45 IST or via manual refresh.")
+                logger.info("Startup warm-up: Multiyear Breakout cache missing or unpopulated; triggering warm-up...")
+                refresh_multiyear_breakout_task(app)
     except Exception as e:
         logger.error(f"Error in startup Multiyear Breakout warm-up: {e}")
 

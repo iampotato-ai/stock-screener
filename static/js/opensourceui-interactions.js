@@ -1061,6 +1061,9 @@
     const hero = document.getElementById('dashboard-signal-hero');
     if (!hero) return;
 
+    const inspectFn = (ticker) =>
+      `if(window.inspectTickerOnDashboard) { window.inspectTickerOnDashboard('${ticker}'); } else if(window.navigateToStage2RsElite) { window.navigateToStage2RsElite('${ticker}'); }`;
+
     if (candidates && candidates.length > 0) {
       const top = candidates[0];
       const chg = parseFloat(top.change) || 0;
@@ -1074,26 +1077,26 @@
       hero.innerHTML = `
         <div class="dsh-left">
           <div class="dsh-icon-wrap" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
               <polyline points="16 7 22 7 22 13"></polyline>
             </svg>
           </div>
           <div class="dsh-content">
             <div class="dsh-header">
-              <span class="dsh-title">⭐ Stage 2 + RS Elite Setup Detected</span>
-              <span class="dsh-badge" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.35); color: #34d399;">High Conviction</span>
-              <span class="dsh-timestamp">RS ${rsScore} • RVOL ${rvolStr} • IMS Strong</span>
+              <span class="dsh-title">Stage 2 + RS Elite Radar</span>
+              <span class="dsh-badge" style="background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.35); color: #34d399;">${candidates.length} Active</span>
+              <span class="dsh-timestamp">RS ${rsScore} · RVOL ${rvolStr} · IMS Strong</span>
             </div>
             <p class="dsh-desc">
-              <strong style="color: #f8fafc; font-size: 1.05em;">${top.clean_ticker}</strong> surged <strong style="color: #10b981;">${chgStr}</strong> on <strong style="color: #38bdf8;">${rvolStr}</strong> volume • Price: <strong>${priceStr}</strong> • Setup: <strong>${setupName}</strong>
+              <strong style="color: #f8fafc;">${top.clean_ticker}</strong> <strong style="color: #10b981;">${chgStr}</strong> on <strong style="color: #38bdf8;">${rvolStr}</strong> vol · <strong>${priceStr}</strong> · ${setupName}
             </p>
             ${candidates.length > 1 ? `
               <div class="dsh-other-candidates" style="display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap;">
-                <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">+ ${candidates.length - 1} other candidate${candidates.length > 2 ? 's' : ''}:</span>
+                <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">More:</span>
                 ${candidates.slice(1, 6).map(c => `
-                  <button type="button" class="dsh-candidate-pill" onclick="window.navigateToStage2RsElite('${c.clean_ticker}')" title="Inspect ${c.clean_ticker} in Screener" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #e2e8f0; font-size: 11px; padding: 2px 8px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                    <strong>${c.clean_ticker}</strong> <span style="color: #10b981;">+${parseFloat(c.change).toFixed(1)}%</span>
+                  <button type="button" class="dsh-candidate-pill" onclick="${inspectFn(c.clean_ticker)}" title="Inspect ${c.clean_ticker} in Trade Drawer">
+                    <strong>${c.clean_ticker}</strong> <span style="color: #34d399;">+${parseFloat(c.change).toFixed(1)}%</span>
                   </button>
                 `).join('')}
               </div>
@@ -1101,21 +1104,23 @@
           </div>
         </div>
         <div class="dsh-actions">
-          <button type="button" class="btn-tactile-3d" onclick="window.navigateToStage2RsElite('${top.clean_ticker}')" style="padding: 6px 14px; font-size: 12px;">
-            <span>Inspect Setup →</span>
+          <button type="button" class="dash-btn-primary" onclick="${inspectFn(top.clean_ticker)}">
+            <span>Inspect ${top.clean_ticker}</span>
           </button>
-          <button type="button" class="header-action-btn" onclick="document.getElementById('dashboard-signal-hero').style.display='none'" style="width: 26px; height: 26px; border: none; background: transparent; color: #64748b;" title="Dismiss banner">
+          <button type="button" class="dash-btn-secondary" onclick="if(window.navigateToStage2RsElite) window.navigateToStage2RsElite('${top.clean_ticker}')">
+            <span>Screener →</span>
+          </button>
+          <button type="button" class="header-action-btn" onclick="document.getElementById('dashboard-signal-hero').style.display='none'" style="width: 26px; height: 26px; border: none; background: transparent; color: #94a3b8;" title="Dismiss banner" aria-label="Dismiss signal radar">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
       `;
     } else {
-      // 0 candidates
       hero.style.display = 'flex';
       hero.innerHTML = `
         <div class="dsh-left">
           <div class="dsh-icon-wrap" style="background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.25); color: #38bdf8;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"></circle>
               <line x1="12" y1="8" x2="12" y2="12"></line>
               <line x1="12" y1="16" x2="12.01" y2="16"></line>
@@ -1123,20 +1128,20 @@
           </div>
           <div class="dsh-content">
             <div class="dsh-header">
-              <span class="dsh-title">⭐ Stage 2 + RS Elite Radar Active</span>
-              <span class="dsh-badge" style="background: rgba(56,189,248,0.15); border-color: rgba(56,189,248,0.3); color: #38bdf8;">Monitoring</span>
-              <span class="dsh-timestamp">0 tickers meet strict 5-factor threshold</span>
+              <span class="dsh-title">Stage 2 + RS Elite Radar</span>
+              <span class="dsh-badge" style="background: rgba(56,189,248,0.15); border-color: rgba(56,189,248,0.3); color: #38bdf8;">0 Matches</span>
+              <span class="dsh-timestamp">${totalCount || '230+'} symbols scanned</span>
             </div>
             <p class="dsh-desc" style="color: #94a3b8;">
-              No universe stocks currently satisfy all 5 elite criteria (Stage 2, RS ≥ 85, RVOL ≥ 1.2x, Change ≥ 0%, IMS Strong). Active monitoring running across ${totalCount || '230+'} NSE symbols.
+              No stocks meet all 5 elite rules (Stage 2, RS ≥ 85, RVOL ≥ 1.2x, Chg ≥ 0%, IMS Strong). See top near-elite setups below.
             </p>
           </div>
         </div>
         <div class="dsh-actions">
-          <button type="button" class="btn-tactile-3d" onclick="window.navigateToStage2RsElite()" style="padding: 6px 14px; font-size: 12px;">
-            <span>Browse Preset in Screener →</span>
+          <button type="button" class="dash-btn-secondary" onclick="if(window.navigateToStage2RsElite) window.navigateToStage2RsElite()">
+            <span>Open Preset in Screener →</span>
           </button>
-          <button type="button" class="header-action-btn" onclick="document.getElementById('dashboard-signal-hero').style.display='none'" style="width: 26px; height: 26px; border: none; background: transparent; color: #64748b;" title="Dismiss banner">
+          <button type="button" class="header-action-btn" onclick="document.getElementById('dashboard-signal-hero').style.display='none'" style="width: 26px; height: 26px; border: none; background: transparent; color: #94a3b8;" title="Dismiss banner" aria-label="Dismiss signal radar">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
@@ -1144,7 +1149,7 @@
     }
   }
 
-  function updateBreakoutSignalsFromPreset(stocksData, autoShowBanner = true) {
+  function updateBreakoutSignalsFromPreset(stocksData, autoShowBanner = false) {
     const candidates = getStage2RsEliteCandidates(stocksData);
     cachedStage2RsEliteCandidates = candidates;
 
@@ -1162,7 +1167,9 @@
       }
     }
 
-    if (autoShowBanner && candidates.length > 0) {
+    // Avoid duplicate corner toast when the Dashboard radar banner is already visible
+    const isDashboardActive = document.getElementById('view-dashboard')?.classList.contains('active');
+    if (autoShowBanner && !isDashboardActive && candidates.length > 0) {
       const top = candidates[0];
       const chg = parseFloat(top.change) || 0;
       const chgStr = (chg >= 0 ? '+' : '') + chg.toFixed(1) + '%';
@@ -1171,7 +1178,7 @@
 
       MomentumAlerts.showSignal({
         symbol: top.clean_ticker,
-        status: '⭐ Stage 2 + RS Elite Setup',
+        status: 'Stage 2 + RS Elite Setup',
         details: `${chgStr} • ${rvolStr} Vol • RS ${rsScore} • High Conviction`,
         badge: 'STAGE 2 ELITE',
         type: 'bull',

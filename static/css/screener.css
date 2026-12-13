@@ -1,0 +1,806 @@
+/* ==========================================================================
+   MomentumScan Screener Workspace Stylesheet
+   Scoped to #view-screener, #bulk-actions-bar, and #preset-modal-overlay.
+   Maintains high-density institutional scan clarity + WCAG AA contrast.
+   ========================================================================== */
+
+:root {
+  --sc-z-sticky-col: 20;
+  --sc-z-table-head: 30;
+  --sc-z-sticky-head: 40;
+  --sc-z-drawer: 105;
+  --sc-z-toolbar: 115;
+  --sc-z-dropdown: 160;
+  --sc-surface: rgba(15, 23, 42, 0.72);
+  --sc-surface-soft: rgba(15, 23, 42, 0.45);
+  --sc-surface-solid: #0f172a;
+  --sc-surface-hover: #1e293b;
+  --sc-border: rgba(148, 163, 184, 0.14);
+  --sc-border-strong: rgba(148, 163, 184, 0.28);
+  --sc-radius-lg: 12px;
+  --sc-radius-md: 8px;
+  --sc-radius-sm: 6px;
+}
+
+#view-screener {
+  display: none;
+  flex-direction: column;
+  gap: 0.75rem;
+  --col-ticker-width: 228px;
+  --col-desc-width: 125px;
+}
+
+#view-screener.active {
+  display: flex;
+}
+
+/* --------------------------------------------------------------------------
+   1. Compact Screener Lens Strip (replaces tall top KPI blocks)
+   -------------------------------------------------------------------------- */
+#view-screener .stat-cards-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0;
+}
+
+#view-screener .stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.55rem 0.85rem;
+  background: var(--sc-surface);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-md);
+  box-shadow: none;
+  overflow: hidden;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.15s ease;
+}
+
+#view-screener .stat-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--sc-border-strong);
+  background: rgba(30, 41, 59, 0.58);
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.65);
+}
+
+#view-screener .stat-card:focus-visible {
+  outline: 2px solid var(--accent-blue, #3b82f6);
+  outline-offset: 2px;
+}
+
+#view-screener .stat-card-value {
+  order: 2;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--color-text-primary);
+}
+
+#view-screener .stat-card-label {
+  order: 1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view-screener .stat-card-progress-wrapper {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+#view-screener .stat-card-progress {
+  height: 100%;
+  background: var(--accent-blue, #3b82f6);
+  transition: width 0.35s ease;
+}
+
+#view-screener .stat-card--elite .stat-card-progress { background: #3b82f6; }
+#view-screener .stat-card--strong .stat-card-progress { background: #06b6d4; }
+#view-screener .stat-card--leader .stat-card-progress { background: #f59e0b; }
+#view-screener .stat-card--breakout .stat-card-progress { background: #10b981; }
+
+#view-screener .stat-card.active {
+  border-color: rgba(59, 130, 246, 0.65) !important;
+  background: rgba(59, 130, 246, 0.14) !important;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.25);
+}
+
+#view-screener .stat-card.active .stat-card-label {
+  color: var(--color-text-primary);
+}
+
+@media (max-width: 1024px) {
+  #view-screener .stat-cards-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  #view-screener .stat-cards-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #view-screener #card-total {
+    grid-column: 1 / -1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Unified Screener Toolbar & Inline Quick-Filter Rail
+   -------------------------------------------------------------------------- */
+#view-screener #screener-controls.dashboard-controls {
+  position: relative;
+  z-index: var(--sc-z-toolbar);
+  background: var(--sc-surface);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-lg);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.5);
+  overflow: visible;
+}
+
+#view-screener .screener-header-primary {
+  padding: 0.7rem 0.9rem;
+  gap: 0.6rem;
+}
+
+#view-screener .screener-header-primary-left {
+  gap: 0.55rem;
+}
+
+#view-screener .search-box {
+  min-width: 220px;
+  max-width: 380px;
+  padding: 0.45rem 0.75rem;
+  background: rgba(2, 6, 23, 0.45);
+  border-color: var(--sc-border);
+}
+
+#view-screener .screener-header-secondary {
+  padding: 0.45rem 0.9rem;
+  gap: 0.6rem;
+  background: rgba(2, 6, 23, 0.28);
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  z-index: auto;
+}
+
+#view-screener .screener-header-secondary .btn,
+#view-screener .screener-header-primary .select-trigger {
+  height: 32px;
+  padding: 0 0.7rem;
+  font-size: 0.78rem;
+}
+
+/* Quick-Filter Rail embedded at bottom of Screener toolbar */
+#view-screener .quick-filter-rail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.9rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.08);
+  background: rgba(15, 23, 42, 0.36);
+  border-bottom-left-radius: var(--sc-radius-lg);
+  border-bottom-right-radius: var(--sc-radius-lg);
+}
+
+#view-screener .quick-filter-rail-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+#view-screener .quick-rail-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  margin-right: 0.25rem;
+}
+
+#view-screener .quick-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 26px;
+  padding: 0 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid var(--sc-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--color-text-secondary);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#view-screener .quick-filter-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text-primary);
+  border-color: var(--sc-border-strong);
+}
+
+#view-screener .quick-filter-pill.active {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.6);
+  color: #93c5fd;
+}
+
+#view-screener .quick-filter-rail-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+#view-screener .active-filter-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+#view-screener .active-filter-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  color: #93c5fd;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+#view-screener #btn-quick-swing.active {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border-color: rgba(16, 185, 129, 0.6) !important;
+  color: #6ee7b7 !important;
+}
+
+/* Snapshot Confirm Popover / Inline UX */
+#view-screener .snapshot-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+#view-screener .snapshot-confirm-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: var(--sc-z-dropdown);
+  min-width: 240px;
+  padding: 0.75rem;
+  border-radius: var(--sc-radius-md);
+  background: rgba(15, 23, 42, 0.98);
+  border: 1px solid var(--sc-border-strong);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+#view-screener .snapshot-confirm-pop p {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+#view-screener .snapshot-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+/* --------------------------------------------------------------------------
+   3. Dropdown Z-Index Hygiene & Collapsible Filter Drawer
+   -------------------------------------------------------------------------- */
+#view-screener .select-dropdown,
+#view-screener .column-dropdown {
+  z-index: var(--sc-z-dropdown) !important;
+}
+
+#view-screener #range-filters-panel {
+  margin-top: 0;
+  margin-bottom: 0;
+  background: var(--sc-surface-soft);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-lg);
+  z-index: 60;
+}
+
+#view-screener #range-filters-panel.expanded {
+  z-index: var(--sc-z-drawer);
+}
+
+#view-screener .range-filter-body {
+  gap: 0.9rem 1.25rem;
+}
+
+#view-screener .range-filter-input,
+#view-screener .rr-input {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   4. Screener Table Container, Sticky Headers, Typography & Signal Cleanup
+   -------------------------------------------------------------------------- */
+#view-screener .dashboard-main.screener-column {
+  padding: 0.9rem 1rem;
+  background: var(--sc-surface);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-lg);
+}
+
+#view-screener .screener-tabs {
+  margin-bottom: 0.75rem;
+}
+
+#view-screener .table-container {
+  max-height: clamp(56vh, 69vh, 78vh);
+  margin-bottom: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+#view-screener .screener-table th {
+  z-index: var(--sc-z-table-head);
+  padding: 0.55rem 0.55rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background: #131c31;
+  border-bottom: 1px solid var(--sc-border);
+}
+
+#view-screener .screener-table th.select-col,
+#view-screener .screener-table th.ticker-col,
+#view-screener .screener-table th.description-col {
+  z-index: var(--sc-z-sticky-head);
+  background: #131c31;
+}
+
+#view-screener .screener-table th.select-col,
+#view-screener .screener-table td.select-col {
+  min-width: 36px;
+  max-width: 36px;
+  width: 36px;
+}
+
+#view-screener .screener-table th.ticker-col,
+#view-screener .screener-table td.ticker-col {
+  left: 36px;
+}
+
+#view-screener .screener-table th.description-col,
+#view-screener .screener-table td.description-col {
+  left: calc(36px + var(--col-ticker-width));
+  max-width: var(--col-desc-width);
+}
+
+#view-screener .screener-table td {
+  padding: 0.55rem 0.55rem;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.06);
+}
+
+body.compact-mode #view-screener .screener-table td {
+  padding: 0.34rem 0.5rem;
+  font-size: 0.78rem;
+}
+
+body.compact-mode #view-screener .screener-table th {
+  padding: 0.45rem 0.5rem;
+}
+
+#view-screener .screener-table td.select-col,
+#view-screener .screener-table td.ticker-col,
+#view-screener .screener-table td.description-col {
+  z-index: var(--sc-z-sticky-col);
+  background: var(--sc-surface-solid);
+}
+
+#view-screener .screener-table tbody tr:hover td {
+  background: rgba(30, 41, 59, 0.45);
+}
+
+#view-screener .screener-table tbody tr:hover td.select-col,
+#view-screener .screener-table tbody tr:hover td.ticker-col,
+#view-screener .screener-table tbody tr:hover td.description-col {
+  background: var(--sc-surface-hover);
+  box-shadow: none;
+}
+
+/* Remove side-stripe border anti-pattern on strong IMS rows; keep subtle tint + indicator */
+#view-screener .screener-table tbody tr.ims-strong-row td {
+  background: rgba(16, 185, 129, 0.045);
+}
+
+#view-screener .screener-table tbody tr.ims-strong-row td.select-col,
+#view-screener .screener-table tbody tr.ims-strong-row td.ticker-col,
+#view-screener .screener-table tbody tr.ims-strong-row td.description-col {
+  background: #10242b;
+  box-shadow: none;
+}
+
+#view-screener .screener-table tbody tr.ims-strong-row:hover td.select-col,
+#view-screener .screener-table tbody tr.ims-strong-row:hover td.ticker-col,
+#view-screener .screener-table tbody tr.ims-strong-row:hover td.description-col {
+  background: #153139;
+  box-shadow: none;
+}
+
+/* Clean Ticker Cell Layout & Portal Signal Tag */
+#view-screener .symbol-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  min-width: 0;
+  width: 100%;
+}
+
+#view-screener .ticker-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#view-screener .ticker-box {
+  display: inline-block;
+  padding: 0.14rem 0.4rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#view-screener .ticker-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+}
+
+#view-screener .ticker-actions .btn-add-watchlist-table {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#view-screener .screener-table tbody tr:hover .ticker-actions,
+#view-screener .screener-table tbody tr:focus-within .ticker-actions {
+  opacity: 1;
+}
+
+#view-screener .high-52w-tag,
+#view-screener .signal-badge-trigger {
+  flex-shrink: 0;
+}
+
+#view-screener .high-52w-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  height: 16px;
+  border-radius: 3px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  cursor: help;
+}
+
+#view-screener .signal-badge-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #7dd3fc;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+
+#view-screener .setup-pill {
+  padding: 0.2rem 0.52rem;
+  font-size: 0.71rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+/* --------------------------------------------------------------------------
+   5. R:R Setups Control Bar & Sortable Table
+   -------------------------------------------------------------------------- */
+#view-screener .rr-control-bar {
+  gap: 0.85rem 1.1rem;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0;
+  background: rgba(2, 6, 23, 0.32);
+  border: 1px solid var(--sc-border);
+  box-shadow: none;
+}
+
+#view-screener .rr-control-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+#view-screener #rr-table th[data-rr-sort] {
+  cursor: pointer;
+}
+
+/* Fix R:R table first column offset (no checkbox column in #rr-table) */
+#view-screener #rr-table th.ticker-col,
+#view-screener #rr-table td.ticker-col {
+  position: sticky;
+  left: 0 !important;
+  min-width: 120px;
+  max-width: 150px;
+  width: 130px;
+}
+
+#view-screener #rr-table th.ticker-col {
+  z-index: var(--sc-z-sticky-head);
+}
+
+#view-screener #rr-table td.ticker-col {
+  z-index: var(--sc-z-sticky-col);
+}
+
+#view-screener #rr-table th.sort-asc::after {
+  content: ' ▲';
+  font-size: 0.68rem;
+  color: var(--accent-blue);
+}
+
+#view-screener #rr-table th.sort-desc::after {
+  content: ' ▼';
+  font-size: 0.68rem;
+  color: var(--accent-blue);
+}
+
+/* --------------------------------------------------------------------------
+   6. Complete Mobile Responsive Card Layout & All Column ::before Labels
+   -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  #view-screener .dashboard-main.screener-column {
+    padding: 0.75rem;
+  }
+
+  #view-screener .screener-header-primary,
+  #view-screener .screener-header-secondary,
+  #view-screener .quick-filter-rail {
+    padding: 0.65rem 0.75rem;
+  }
+
+  #view-screener .screener-table tbody tr {
+    position: relative;
+    padding: 12px 14px !important;
+  }
+
+  /* Restore bulk-select checkbox subtly in top-right corner of mobile card */
+  #view-screener .screener-table td.select-col {
+    display: flex !important;
+    position: absolute !important;
+    top: 12px !important;
+    right: 14px !important;
+    left: auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-bottom: none !important;
+    background: transparent !important;
+    justify-content: flex-end !important;
+    text-align: right !important;
+    z-index: 2;
+  }
+
+  #view-screener .screener-table td.select-col::before {
+    content: none !important;
+  }
+
+  /* Promote ticker cell to card header without matching select-col */
+  #view-screener .screener-table td.ticker-col {
+    position: static !important;
+    left: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 28px 8px 0 !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+    font-size: 1rem !important;
+    font-weight: 700 !important;
+    text-align: left !important;
+    justify-content: flex-start !important;
+    background: transparent !important;
+  }
+
+  #view-screener .screener-table td.description-col {
+    position: static !important;
+    left: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    border-right: none !important;
+    background: transparent !important;
+  }
+
+  #view-screener .screener-table td[data-column="ticker"]::before {
+    content: none !important;
+  }
+
+  #view-screener .screener-table td[data-column="sector"]::before { content: "Sector" !important; }
+  #view-screener .screener-table td[data-column="setupLabel"]::before { content: "Setup" !important; }
+  #view-screener .screener-table td[data-column="stage"]::before { content: "Stage" !important; }
+  #view-screener .screener-table td[data-column="mtfScore"]::before { content: "MTF" !important; }
+  #view-screener .screener-table td[data-column="description"]::before { content: "Company" !important; }
+  #view-screener .screener-table td[data-column="close"]::before { content: "Price" !important; }
+  #view-screener .screener-table td[data-column="change"]::before { content: "Day Chg %" !important; }
+  #view-screener .screener-table td[data-column="day_range"]::before { content: "Day Range" !important; }
+  #view-screener .screener-table td[data-column="volume"]::before { content: "Volume" !important; }
+  #view-screener .screener-table td[data-column="perf_w"]::before { content: "1W Perf %" !important; }
+  #view-screener .screener-table td[data-column="perf_m"]::before { content: "1M Perf %" !important; }
+  #view-screener .screener-table td[data-column="perf_3m"]::before { content: "3M Perf %" !important; }
+  #view-screener .screener-table td[data-column="mkt_cap_cr"]::before { content: "Mkt Cap" !important; }
+  #view-screener .screener-table td[data-column="atr_pct"]::before { content: "ATR %" !important; }
+  #view-screener .screener-table td[data-column="relative_volume"]::before { content: "RVOL" !important; }
+  #view-screener .screener-table td[data-column="ivf_score"]::before { content: "Vol Force" !important; }
+  #view-screener .screener-table td[data-column="delivery_pct"]::before { content: "Deliv %" !important; }
+  #view-screener .screener-table td[data-column="accumulation_score"]::before { content: "Inst Score" !important; }
+  #view-screener .screener-table td[data-column="composite_score"]::before { content: "Rank" !important; }
+  #view-screener .screener-table td[data-column="intraday_score"]::before { content: "IMS" !important; }
+  #view-screener .screener-table td[data-column="swingscore"]::before { content: "Swing" !important; }
+  #view-screener .screener-table td[data-column="gap"]::before { content: "Gap %" !important; }
+  #view-screener .screener-table td[data-column="change_from_open"]::before { content: "Chg Open %" !important; }
+  #view-screener .screener-table td[data-column="vwap"]::before { content: "VWAP" !important; }
+  #view-screener .screener-table td[data-column="rsi"]::before { content: "RSI" !important; }
+  #view-screener .screener-table td[data-column="relative_strength_rating"]::before { content: "RS Rating" !important; }
+  #view-screener .screener-table td[data-column="pct_above_low"]::before { content: "Above 52W Low" !important; }
+  #view-screener .screener-table td[data-column="turnover_m"]::before { content: "Avg Turnover" !important; }
+  #view-screener .screener-table td[data-column="days_in_scan"]::before { content: "Days in Scan" !important; }
+  #view-screener .screener-table td[data-column="first_seen"]::before { content: "First Seen" !important; }
+  #view-screener .screener-table td[data-column="times_seen_20d"]::before { content: "Seen (20d)" !important; }
+  #view-screener .screener-table td[data-column="re_entry"]::before { content: "Re-entry" !important; }
+  #view-screener .screener-table td[data-column="upcoming_earnings"]::before { content: "Earnings" !important; }
+  #view-screener .screener-table td[data-column="pe_ratio"]::before { content: "P/E" !important; }
+  #view-screener .screener-table td[data-column="roe"]::before { content: "ROE %" !important; }
+  #view-screener .screener-table td[data-column="roce"]::before { content: "ROCE %" !important; }
+  #view-screener .screener-table td[data-column="ebitda_margin"]::before { content: "EBITDA Margin %" !important; }
+  #view-screener .screener-table td[data-column="debt_to_equity"]::before { content: "D/E Ratio" !important; }
+  #view-screener .screener-table td[data-column="revenue_growth_yoy"]::before { content: "Rev Growth YoY %" !important; }
+  #view-screener .screener-table td[data-column="action"]::before { content: "Action" !important; }
+
+  #bulk-actions-bar {
+    width: calc(100% - 1.5rem);
+    max-width: 440px;
+    padding: 0.55rem 0.9rem;
+    gap: 0.75rem;
+    justify-content: space-between;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   7. Light Theme Parity & Reduced Motion
+   -------------------------------------------------------------------------- */
+body[data-theme="light"] #view-screener .stat-card,
+body[data-theme="light"] #view-screener #screener-controls.dashboard-controls,
+body[data-theme="light"] #view-screener #range-filters-panel,
+body[data-theme="light"] #view-screener .dashboard-main.screener-column {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+body[data-theme="light"] #view-screener .screener-header-secondary,
+body[data-theme="light"] #view-screener .quick-filter-rail,
+body[data-theme="light"] #view-screener .rr-control-bar {
+  background: rgba(248, 250, 252, 0.92);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+body[data-theme="light"] #view-screener .search-box {
+  background: rgba(241, 245, 249, 0.95);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+body[data-theme="light"] #view-screener .stat-card-value,
+body[data-theme="light"] #view-screener .screener-table th {
+  color: #0f172a;
+}
+
+body[data-theme="light"] #view-screener .stat-card-label,
+body[data-theme="light"] #view-screener .quick-rail-label {
+  color: #475569;
+}
+
+body[data-theme="light"] #view-screener .quick-filter-pill {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #334155;
+}
+
+body[data-theme="light"] #view-screener .quick-filter-pill.active {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.5);
+  color: #1d4ed8;
+}
+
+body[data-theme="light"] #view-screener .screener-table th,
+body[data-theme="light"] #view-screener .screener-table th.select-col,
+body[data-theme="light"] #view-screener .screener-table th.ticker-col,
+body[data-theme="light"] #view-screener .screener-table th.description-col {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+body[data-theme="light"] #view-screener .screener-table td.select-col,
+body[data-theme="light"] #view-screener .screener-table td.ticker-col,
+body[data-theme="light"] #view-screener .screener-table td.description-col {
+  background: #ffffff;
+}
+
+body[data-theme="light"] #view-screener .screener-table tbody tr.ims-strong-row td.select-col,
+body[data-theme="light"] #view-screener .screener-table tbody tr.ims-strong-row td.ticker-col,
+body[data-theme="light"] #view-screener .screener-table tbody tr.ims-strong-row td.description-col {
+  background: #ecfdf5;
+}
+
+body[data-theme="light"] #view-screener .snapshot-confirm-pop {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view-screener * {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+  }
+}

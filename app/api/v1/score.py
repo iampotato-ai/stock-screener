@@ -33,30 +33,45 @@ def get_stock_score(symbol):
         JSON with score data or error message
     """
     exchange = request.args.get('exchange', 'NSE')
+    force_refresh = request.args.get('refresh', 'false').lower() == 'true'
 
     try:
+        from datetime import date
         service = _get_scoring_service()
 
-        # Try to calculate on-demand to get the full detailed analysis (including points breakdown)
+        # Serve recent (<7d) DB score fast unless explicit refresh=true requested
+        if not force_refresh:
+            cached_data = service.get_latest_score(symbol.upper(), exchange)
+            if cached_data is not None and cached_data.get('date'):
+                try:
+                    dt_val = date.fromisoformat(str(cached_data['date'])[:10])
+                    age_days = (date.today() - dt_val).days
+                    cached_data['score_age_days'] = age_days
+                    if age_days <= 7:
+                        cached_data.setdefault('cached', True)
+                        return jsonify(cached_data), 200
+                except Exception:
+                    pass
+
+        # Calculate on-demand when forced, missing, or stale (>7 days)
         try:
             calc_result = service.calculate_score_for_stock(symbol.upper(), exchange)
             if calc_result.get('success', False):
                 clean_data = {k: v for k, v in calc_result.items() if k not in ('success', 'error')}
-                # Map nested pillar scores to root-level keys for API consistency
                 clean_data['technical_score'] = clean_data.get('pillar_scores', {}).get('technical', 0)
                 clean_data['fundamental_score'] = clean_data.get('pillar_scores', {}).get('fundamental', 0)
                 clean_data['momentum_score'] = clean_data.get('pillar_scores', {}).get('momentum', 0)
                 clean_data['institutional_score'] = clean_data.get('pillar_scores', {}).get('institutional', 0)
                 clean_data['risk_liquidity_score'] = clean_data.get('pillar_scores', {}).get('risk_liquidity', 0)
-                # swing_score is already a root-level key from the service
                 clean_data.setdefault('swing_score', None)
+                clean_data['score_age_days'] = 0
                 return jsonify(clean_data), 200
             else:
                 current_app.logger.warning(f"On-demand score calculation failed for {symbol}: {calc_result.get('error')}. Falling back to cache.")
         except Exception as calc_err:
             current_app.logger.warning(f"On-demand score calculation exception for {symbol}: {calc_err}. Falling back to cache.")
 
-        # Fallback to the database cache
+        # Fallback to any cached record even if older
         score_data = service.get_latest_score(symbol.upper(), exchange)
         if score_data is not None:
             return jsonify(score_data), 200
@@ -87,13 +102,17 @@ def get_top_scores():
         JSON list of stocks with scores
     """
     try:
+        from datetime import date
         service = _get_scoring_service()
         limit = min(int(request.args.get('limit', 300)), 500)  # Support up to 500
         exchange = request.args.get('exchange', 'NSE')
+        live_mode = request.args.get('live', 'false').lower() == 'true'
 
-        # Get active screener symbols
+        # Default to fast cached scan results (<250ms); fall back to live only if requested or cold
         from app.services.screener_service import screener_service
-        scan_results = screener_service.get_scan_results(limit=limit, live=True)
+        scan_results = screener_service.get_scan_results(limit=limit, live=live_mode)
+        if not scan_results and not live_mode and not current_app.config.get('TESTING'):
+            scan_results = screener_service.get_scan_results(limit=limit, live=True)
         tickers = [s['ticker'].replace("NSE:", "").replace("BSE:", "") for s in scan_results if s.get('ticker')]
 
         if tickers:
@@ -101,7 +120,6 @@ def get_top_scores():
             from sqlalchemy import func
             from app.extensions import db
 
-            # Subquery to get the latest date for each symbol
             subquery = db.session.query(
                 MomentumScore.symbol,
                 func.max(MomentumScore.date).label('max_date')
@@ -112,7 +130,6 @@ def get_top_scores():
                 MomentumScore.symbol
             ).subquery()
 
-            # Query the actual score records matching the latest date
             scores = db.session.query(MomentumScore).join(
                 subquery,
                 (MomentumScore.symbol == subquery.c.symbol) &
@@ -130,7 +147,6 @@ def get_top_scores():
                 if clean_ticker in scores_by_symbol:
                     item = dict(scores_by_symbol[clean_ticker])
                 else:
-                    # Return pending/placeholder record matching screener ticker
                     item = {
                         'symbol': clean_ticker,
                         'exchange': exchange,
@@ -144,24 +160,56 @@ def get_top_scores():
                         'risk_liquidity_score': None,
                         'badges': []
                     }
-                # Attach current price and day metrics from screener scan result s
                 item['close'] = s.get('close')
                 item['change'] = s.get('change') if s.get('change') is not None else s.get('change_pct')
                 item['high'] = s.get('high')
                 item['low'] = s.get('low')
+                if s.get('sector'):
+                    item['sector'] = s.get('sector')
+                if s.get('avg_turnover_cr') is not None:
+                    item['turnover_cr'] = s.get('avg_turnover_cr')
+                if s.get('market_cap_cr') is not None:
+                    item['market_cap_cr'] = s.get('market_cap_cr')
                 top_stocks.append(item)
         else:
-            # Fallback to general top stocks if no screener results are available yet
             top_stocks = service.get_top_stocks(limit, exchange)
 
-        # Enrich all stocks with market data (close, change, high, low)
+        # Enrich with DailyBar fallback & sector/market_cap lookup if missing
         top_stocks = _enrich_stocks_with_market_data(top_stocks)
+
+        # Annotate score freshness (score_age_days)
+        today_dt = date.today()
+        for item in top_stocks:
+            if item.get('date'):
+                try:
+                    dt_val = date.fromisoformat(str(item['date'])[:10])
+                    item['score_age_days'] = (today_dt - dt_val).days
+                except Exception:
+                    item['score_age_days'] = None
+            else:
+                item['score_age_days'] = None
+
+        # Attach metadata for UI header (regime & last job run)
+        last_run = None
+        corr_regime = 'NORMAL'
+        try:
+            from app.tasks.score_calculator import get_mcs_job_status
+            last_run = get_mcs_job_status().get('last_run')
+        except Exception:
+            pass
+        try:
+            from app.services.market_breadth_service import _cached_regime
+            corr_regime = _cached_regime.get('label', 'NORMAL')
+        except Exception:
+            pass
 
         return jsonify({
             'stocks': top_stocks,
             'count': len(top_stocks),
             'exchange': exchange,
-            'limit': limit
+            'limit': limit,
+            'last_run': last_run,
+            'correlation_regime': corr_regime,
         }), 200
 
     except Exception as e:
@@ -230,6 +278,41 @@ def _enrich_stocks_with_market_data(stocks: list) -> list:
                     s['low'] = float(bar.low)
         except Exception as err:
             current_app.logger.warning(f"Error enriching stocks with market data: {err}")
+
+    # Fill missing sector / market_cap_cr from targeted batch TradingView lookup (cached 6h)
+    if not current_app.config.get('TESTING'):
+        try:
+            import time as _time
+            from app.services.scoring.fetcher import fetch_isolated_tv_data
+            if '_MCS_SECTOR_CACHE' not in globals():
+                globals()['_MCS_SECTOR_CACHE'] = {'ts': 0.0, 'data': {}}
+            scache = globals()['_MCS_SECTOR_CACHE']
+            missing_sec = [
+                (s.get('symbol') or s.get('ticker') or '').replace("NSE:", "").replace("BSE:", "")
+                for s in stocks if not s.get('sector')
+            ]
+            uncached_syms = [sym for sym in missing_sec if sym and sym not in scache['data']]
+            if uncached_syms or (_time.time() - scache['ts'] > 21600 and missing_sec):
+                batch_tv = fetch_isolated_tv_data(uncached_syms[:350] if uncached_syms else missing_sec[:350])
+                for sym_k, tv_d in (batch_tv or {}).items():
+                    scache['data'][sym_k] = {
+                        'sector': tv_d.get('sector'),
+                        'market_cap_cr': round(float(tv_d['market_cap_basic']) / 1e7, 2) if tv_d.get('market_cap_basic') else None,
+                        'turnover_cr': round(float(tv_d['Value.Traded']) / 1e7, 2) if tv_d.get('Value.Traded') else None,
+                    }
+                scache['ts'] = _time.time()
+            for s in stocks:
+                sym = (s.get('symbol') or s.get('ticker') or '').replace("NSE:", "").replace("BSE:", "")
+                meta = scache['data'].get(sym)
+                if meta:
+                    if not s.get('sector') and meta.get('sector'):
+                        s['sector'] = meta['sector']
+                    if s.get('market_cap_cr') is None and meta.get('market_cap_cr') is not None:
+                        s['market_cap_cr'] = meta['market_cap_cr']
+                    if s.get('turnover_cr') is None and meta.get('turnover_cr') is not None:
+                        s['turnover_cr'] = meta['turnover_cr']
+        except Exception:
+            pass
 
     return stocks
 

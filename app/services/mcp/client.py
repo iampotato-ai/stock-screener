@@ -30,6 +30,7 @@ class NseMcpClient:
         self._quote_cache: Dict[str, tuple[float, LiveCMQuote]] = {}
         self._delivery_cache: Dict[str, tuple[float, List[BhavcopyRecord]]] = {}
         self._circuit_breakers: Dict[str, float] = {}
+        self._unsupported_tools: set = set()
 
         # Ensure cache dir exists
         os.makedirs(self.config.CACHE_DIR, exist_ok=True)
@@ -92,7 +93,16 @@ class NseMcpClient:
 
                     res_json = json.loads(raw_data)
                     if "error" in res_json:
-                        logger.warning(f"MCP RPC Error ({method}): {res_json['error']}")
+                        err = res_json["error"]
+                        err_msg = str(err.get("message", "") if isinstance(err, dict) else err)
+                        err_data = str(err.get("data", "") if isinstance(err, dict) else "")
+                        if "Tool not found" in err_msg or "Tool not found" in err_data:
+                            t_name = (params or {}).get("name")
+                            if t_name:
+                                self._unsupported_tools.add(t_name)
+                            logger.debug("MCP tool unavailable (%s): %s", t_name or method, err_data or err_msg)
+                        else:
+                            logger.warning(f"MCP RPC Error ({method}): {res_json['error']}")
                         return None
                     return res_json.get("result") or res_json
 
@@ -154,6 +164,8 @@ class NseMcpClient:
 
     def call_tool(self, tool_name: str, arguments: Dict[str, Any], server: str = "bhavcopy") -> Optional[Any]:
         """Execute a tool on the designated MCP server."""
+        if tool_name in self._unsupported_tools:
+            return None
         url = self.config.BHAVCOPY_URL if server == "bhavcopy" else self.config.CM_MARKET_URL
         self.initialize(server)
 

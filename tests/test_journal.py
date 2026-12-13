@@ -169,3 +169,128 @@ if __name__ == '__main__':
         print('Unexpected response format')
 
     print("\nJournal API test completed.")
+
+
+import pytest
+from app import create_app
+from app.extensions import db
+
+
+@pytest.fixture
+def journal_client(temp_db_path):
+    """Isolated Flask test client with SQLAlchemy trade_journal table created."""
+    test_app = create_app('testing', overrides={
+        'DATABASE': temp_db_path,
+        'SQLALCHEMY_DATABASE_URI': f'sqlite:///{temp_db_path}',
+        'SQLALCHEMY_TRACK_MODIFICATIONS': False,
+        'TESTING': True,
+    })
+    with test_app.app_context():
+        db.create_all()
+        yield test_app.test_client()
+        db.session.remove()
+        try:
+            db.engine.dispose()
+        except Exception:
+            pass
+
+
+def test_update_preserves_granular_exit_status(journal_client):
+    """PUT /api/v1/journal/<id> with explicit outcome status preserves hit-t1 / stopped instead of clobbering to closed."""
+    create_resp = journal_client.post('/api/v1/journal', json={
+        'id': 'trade-status-preserve',
+        'ticker': 'INFY',
+        'name': 'Infosys Ltd',
+        'date': '2026-04-01',
+        'setupLabel': 'Breakout',
+        'swingband': 'Strong Uptrend',
+        'entry': 1500.0,
+        'stop': 1450.0,
+        'target1': 1575.0,
+        'target2': 1600.0,
+        'target3': 1650.0,
+        'riskAmount': 5000.0,
+        'qty': 100,
+        'status': 'open',
+    })
+    assert create_resp.status_code in (200, 201)
+
+    upd_resp = journal_client.put('/api/v1/journal/trade-status-preserve', json={
+        'exitPrice': 1575.0,
+        'exitDate': '2026-04-05',
+        'status': 'hit-t1',
+    })
+    assert upd_resp.status_code == 200
+
+    list_resp = journal_client.get('/api/v1/journal')
+    items = list_resp.get_json()
+    if isinstance(items, dict) and 'data' in items:
+        items = items['data']
+    matched = [t for t in items if t['id'] == 'trade-status-preserve']
+    assert len(matched) == 1
+    assert matched[0]['status'] == 'hit-t1'
+    assert matched[0]['pnl'] == 7500.0
+    assert matched[0]['rAchieved'] == 1.5
+
+
+def test_update_defaults_open_to_closed_when_exit_price_given(journal_client):
+    """PUT /api/v1/journal/<id> with exitPrice and omitted/open status normalizes to closed."""
+    journal_client.post('/api/v1/journal', json={
+        'id': 'trade-default-close',
+        'ticker': 'TCS',
+        'name': 'TCS Ltd',
+        'date': '2026-04-01',
+        'setupLabel': 'Pullback',
+        'swingband': 'Neutral',
+        'entry': 3000.0,
+        'stop': 2900.0,
+        'target1': 3150.0,
+        'target2': 3200.0,
+        'target3': 3300.0,
+        'riskAmount': 5000.0,
+        'qty': 50,
+        'status': 'open',
+    })
+    upd_resp = journal_client.put('/api/v1/journal/trade-default-close', json={
+        'exitPrice': 3150.0,
+        'exitDate': '2026-04-06',
+    })
+    assert upd_resp.status_code == 200
+
+    payload = journal_client.get('/api/v1/journal').get_json()
+    items = payload['data'] if isinstance(payload, dict) and 'data' in payload else payload
+    matched = [t for t in items if t['id'] == 'trade-default-close']
+    assert len(matched) == 1
+    assert matched[0]['status'] == 'closed'
+
+
+def test_reopen_clears_exit_metrics(journal_client):
+    """Reopening a closed trade clears exitPrice, exitDate, pnl, and rAchieved cleanly."""
+    journal_client.post('/api/v1/journal', json={
+        'id': 'trade-reopen',
+        'ticker': 'RELIANCE',
+        'name': 'Reliance Industries',
+        'date': '2026-04-01',
+        'setupLabel': 'Trend',
+        'swingband': 'Bullish',
+        'entry': 2500.0,
+        'stop': 2400.0,
+        'target1': 2650.0,
+        'target2': 2700.0,
+        'target3': 2800.0,
+        'riskAmount': 5000.0,
+        'qty': 50,
+        'status': 'open',
+    })
+    journal_client.put('/api/v1/journal/trade-reopen', json={'exitPrice': 2400.0, 'exitDate': '2026-04-03', 'status': 'stopped'})
+    reopen_resp = journal_client.put('/api/v1/journal/trade-reopen', json={'status': 'open', 'exitPrice': None})
+    assert reopen_resp.status_code == 200
+
+    payload = journal_client.get('/api/v1/journal').get_json()
+    items = payload['data'] if isinstance(payload, dict) and 'data' in payload else payload
+    matched = [t for t in items if t['id'] == 'trade-reopen']
+    assert len(matched) == 1
+    assert matched[0]['status'] == 'open'
+    assert matched[0]['exitPrice'] is None
+    assert matched[0]['pnl'] is None
+    assert matched[0]['rAchieved'] is None

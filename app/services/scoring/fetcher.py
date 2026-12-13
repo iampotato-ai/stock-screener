@@ -164,6 +164,24 @@ class StockDataFetcher:
                     has_local_technical = True
                     logger.debug(f"Computed technical indicators from local DB for {symbol}")
                 
+                # Fetch 90-day net Insider/Promoter buying quantity from local DB
+                try:
+                    db_cursor.execute('''
+                        SELECT COALESCE(SUM(
+                            CASE WHEN UPPER(transaction_type) = 'BUY' THEN quantity
+                                 WHEN UPPER(transaction_type) = 'SELL' THEN -quantity
+                                 ELSE 0 END
+                        ), 0)
+                        FROM insider_transactions
+                        WHERE symbol = ?
+                          AND transaction_date >= date('now', '-90 days')
+                    ''', (symbol.upper().strip(),))
+                    ins_row = db_cursor.fetchone()
+                    if ins_row and ins_row[0] is not None and ins_row[0] > 0:
+                        result['promoter_buy_qty'] = int(ins_row[0])
+                except Exception:
+                    pass
+
                 db_conn.close()
             except Exception as db_e:
                 logger.warning(f"Failed to query local database fallback for {symbol}: {db_e}")
@@ -251,6 +269,29 @@ class StockDataFetcher:
             if result.get('ema_50') and result.get('ema_200'):
                 result['golden_cross'] = float(result['ema_50']) > float(result['ema_200'])
 
+            # Track whether institutional delta fields came from real data or defaults
+            if not has_screener_fundamentals:
+                result['_missing_mf_change'] = True
+                result['_missing_promoter_change'] = True
+
+            # Derive real operator_risk when market evidence exists (preserving default 'low' when all sources absent)
+            has_market_evidence = bool(
+                (isolated_tv_data and symbol in isolated_tv_data)
+                or has_local_fundamentals
+                or has_screener_fundamentals
+                or has_local_technical
+            )
+            if has_market_evidence:
+                pledge = float(result.get('promoter_pledged_pct') or 0.0)
+                mcap_cr = float(result.get('market_cap_cr') or 0.0)
+                turn_cr = float(result.get('turnover_cr') or 0.0)
+                if pledge >= 10.0 or (0 < mcap_cr < 300.0):
+                    result['operator_risk'] = 'high'
+                elif pledge > 0.0 or (0 < mcap_cr < 1500.0) or (0 < turn_cr < 1.0):
+                    result['operator_risk'] = 'medium'
+                else:
+                    result['operator_risk'] = 'low'
+
             # Apply any missing field defaults
             result = self._apply_missing_defaults(result, symbol, exchange)
 
@@ -294,7 +335,8 @@ class StockDataFetcher:
                     "name", "close", "market_cap_basic", "price_52_week_high",
                     "price_52_week_low", "RSI", "EMA50", "Perf.W", "Perf.1M", "Perf.3M",
                     "volume", "average_volume_10d_calc", "average_volume_30d_calc",
-                    "return_on_equity_fq", "return_on_capital_employed_fq", "debt_to_equity_fq"
+                    "return_on_equity_fq", "return_on_capital_employed_fq", "debt_to_equity_fq",
+                    "EMA200", "EMA20", "ADX", "Perf.6M", "Perf.Y", "sector", "Value.Traded"
                 ]
             }
 
@@ -341,7 +383,14 @@ class StockDataFetcher:
                                 'average_volume_30d_calc': cols[12] if len(cols) > 12 else None,
                                 'return_on_equity_fq': cols[13] if len(cols) > 13 else None,
                                 'return_on_capital_employed_fq': cols[14] if len(cols) > 14 else None,
-                                'debt_to_equity_fq': cols[15] if len(cols) > 15 else None
+                                'debt_to_equity_fq': cols[15] if len(cols) > 15 else None,
+                                'EMA200': cols[16] if len(cols) > 16 else None,
+                                'EMA20': cols[17] if len(cols) > 17 else None,
+                                'ADX': cols[18] if len(cols) > 18 else None,
+                                'Perf.6M': cols[19] if len(cols) > 19 else None,
+                                'Perf.Y': cols[20] if len(cols) > 20 else None,
+                                'sector': cols[21] if len(cols) > 21 else None,
+                                'Value.Traded': cols[22] if len(cols) > 22 else None,
                             }
                     elif isinstance(item, list) and len(item) > 0:
                         sym = item[0]
@@ -363,7 +412,14 @@ class StockDataFetcher:
                                 'average_volume_30d_calc': item[12] if len(item) > 12 else None,
                                 'return_on_equity_fq': item[13] if len(item) > 13 else None,
                                 'return_on_capital_employed_fq': item[14] if len(item) > 14 else None,
-                                'debt_to_equity_fq': item[15] if len(item) > 15 else None
+                                'debt_to_equity_fq': item[15] if len(item) > 15 else None,
+                                'EMA200': item[16] if len(item) > 16 else None,
+                                'EMA20': item[17] if len(item) > 17 else None,
+                                'ADX': item[18] if len(item) > 18 else None,
+                                'Perf.6M': item[19] if len(item) > 19 else None,
+                                'Perf.Y': item[20] if len(item) > 20 else None,
+                                'sector': item[21] if len(item) > 21 else None,
+                                'Value.Traded': item[22] if len(item) > 22 else None,
                             }
 
             logger.info(f"Fetched isolated TradingView data for {len(tv_data)} symbols")
@@ -519,15 +575,56 @@ class StockDataFetcher:
         if ema50 is not None:
             result['ema_50'] = float(ema50)
 
+        ema200 = tv_data.get('EMA200')
+        if ema200 is not None:
+            result['ema_200'] = float(ema200)
+
+        ema20 = tv_data.get('EMA20')
+        if ema20 is not None:
+            result['ema_20'] = float(ema20)
+
+        adx = tv_data.get('ADX')
+        if adx is not None:
+            result['adx'] = float(adx)
+
         rsi = tv_data.get('RSI')
         if rsi is not None:
             result['rsi'] = float(rsi)
 
+        perf_w = tv_data.get('Perf.W')
         perf_1m = tv_data.get('Perf.1M')
         perf_3m = tv_data.get('Perf.3M')
         if perf_1m is not None and perf_3m is not None:
             # momentum_acceleration = Perf.1M - Perf.3M / 3
             result['momentum_acceleration'] = float(perf_1m) - (float(perf_3m) / 3.0)
+        if perf_w is not None and perf_1m is not None and float(perf_w) > 0 and float(perf_1m) > 2.0:
+            result['higher_highs'] = True
+
+        # Cross-sectional batch RS rating if injected, else derive scaled estimate from Perf.3M/6M/1M
+        rs_rank = tv_data.get('relative_strength_rating')
+        if rs_rank is not None:
+            result['relative_strength_rating'] = float(rs_rank)
+        elif perf_3m is not None or perf_1m is not None:
+            p3 = float(perf_3m or 0.0)
+            p6 = float(tv_data.get('Perf.6M') or p3)
+            p1 = float(perf_1m or 0.0)
+            est_rs = 50.0 + (p3 * 0.9) + (p6 * 0.4) + (p1 * 0.5)
+            result['relative_strength_rating'] = round(max(10.0, min(99.0, est_rs)), 1)
+
+        # Volume & Liquidity fields from TV (previously fetched & discarded)
+        vol = tv_data.get('volume')
+        avg30 = tv_data.get('average_volume_30d_calc') or tv_data.get('average_volume_10d_calc')
+        if avg30 is not None and float(avg30) > 0:
+            result['avg_daily_volume'] = int(float(avg30))
+            if vol is not None:
+                result['volume_ratio'] = round(float(vol) / float(avg30), 2)
+
+        val_traded = tv_data.get('Value.Traded')
+        if val_traded is not None:
+            result['turnover_cr'] = round(float(val_traded) / 1e7, 2)
+
+        if tv_data.get('sector'):
+            result['sector'] = str(tv_data['sector'])
 
         high_52w = tv_data.get('price_52_week_high')
         low_52w = tv_data.get('price_52_week_low')
@@ -766,7 +863,6 @@ class StockDataFetcher:
                 is_breakout_confirmed = True
                 
         result['is_breakout'] = is_breakout_confirmed
-        result['relative_strength_rating'] = 50.0
 
         return result
 
@@ -916,14 +1012,6 @@ class StockDataFetcher:
                 is_breakout_confirmed = True
                 
         result['is_breakout'] = is_breakout_confirmed
-
-        # TODO(rs-mcs-integration): This is a placeholder. Real RS rating must
-        # be fetched from RSService.calculate_rs_scores() against the full
-        # screener universe BEFORE the MCS pipeline runs, then injected into
-        # stock_data here. Until this is wired up, MomentumAnalyzer's
-        # relative_strength criterion always scores at the "Average" tier
-        # (rs=50 → 2 pts out of 6 max), regardless of actual stock performance.
-        result['relative_strength_rating'] = 50.0
 
         return result
 

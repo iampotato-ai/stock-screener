@@ -2,10 +2,12 @@
 IPO service for managing IPO listings and metrics.
 """
 from typing import List, Dict, Any, Optional, Tuple
+import os
 import sqlite3
 import time
 import threading
 from datetime import datetime
+import requests
 from app.extensions import db
 from app.database import get_db
 from app.models import IpoMetricsCache, IpoListing
@@ -70,13 +72,64 @@ class IPOService:
         except ValueError:
             return None
 
+    @staticmethod
+    def _deduplicate_by_exchange(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Deduplicate dual-listed (NSE/BSE) IPO rows by root ticker/company, preferring NSE."""
+        seen: Dict[str, Dict[str, Any]] = {}
+        for item in rows:
+            ticker = item.get("ticker", "") or ""
+            root_sym = ticker.split(".")[0].upper()
+            comp = (item.get("company_name") or "").strip().upper()
+            key = root_sym or comp
+            if not key:
+                continue
+            if key not in seen:
+                seen[key] = item
+            elif seen[key].get("exchange") != "NSE" and item.get("exchange") == "NSE":
+                seen[key] = item
+        return list(seen.values())
+
+    @staticmethod
+    def _build_live_age_clause() -> str:
+        """SQL predicate evaluating days since listing against current local date."""
+        return "CAST((julianday(date('now', 'localtime')) - julianday(listing_date)) AS INTEGER) <= ?"
+
+    @staticmethod
+    def _fetch_tv_sector_map() -> Dict[str, str]:
+        """Fetch NSE ticker -> TradingView sector mapping in a single batch request."""
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return {}
+        try:
+            resp = requests.post(
+                "https://scanner.tradingview.com/india/scan",
+                json={
+                    "filter": [{"left": "exchange", "operation": "equal", "right": "NSE"}],
+                    "options": {"lang": "en"},
+                    "columns": ["name", "sector"],
+                    "range": [0, 3500],
+                },
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.tradingview.com/"},
+                timeout=6,
+            )
+            if resp.status_code != 200:
+                return {}
+            sector_map: Dict[str, str] = {}
+            for row in resp.json().get("data", []):
+                vals = row.get("d", [])
+                if len(vals) >= 2 and vals[0] and vals[1]:
+                    sector_map[str(vals[0]).strip().upper()] = str(vals[1]).strip()
+            return sector_map
+        except Exception:
+            return {}
+
     def get_ipo_listings(self, exchange_param: str = 'all', days_param: str = 'all',
                         phase_param: str = 'all', volume_alert_param: str = 'all',
                         min_volume_param: str = 'all', limit: Optional[int] = None,
                         offset: Optional[int] = None, sort_by: str = 'listing_date',
                         order: str = 'DESC') -> Dict[str, Any]:
         """
-        Get IPO listings with filtering and pagination.
+        Get IPO listings with filtering, dual-listing deduplication (for exchange='all'),
+        live listing-age evaluation, and pagination.
 
         Returns:
             Dictionary containing listings, total count, and summary
@@ -105,66 +158,38 @@ class IPOService:
                 elif exchange_param == 'BSE':
                     where_clauses.append("exchange = 'BSE'")
 
-            # Days filter
+            # Live Days filter (never drifts on cached days_since_listing)
             max_days = self._parse_days_param(days_param)
             if max_days is not None:
-                where_clauses.append("days_since_listing <= ?")
+                where_clauses.append(self._build_live_age_clause())
                 params.append(max_days)
 
-            # Phase filter
+            # Summary query ignores phase_param so all 4 phase badges stay populated
+            summary_where = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+            summary_params = list(params)
+
+            # Phase filter for main listing rows
             if phase_param != 'all':
                 where_clauses.append("momentum_phase = ?")
                 params.append(phase_param)
 
-            where_str = ""
-            if where_clauses:
-                where_str = f" WHERE {' AND '.join(where_clauses)}"
-
+            where_str = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
             c = conn.cursor()
 
-            # Count total recent IPOs (avoid double counting when exchange is 'all')
-            if exchange_param == 'all':
-                c.execute(f"SELECT COUNT(DISTINCT company_name) FROM ipo_metrics_cache{where_str}", tuple(params))
-            else:
-                c.execute(f"SELECT COUNT(*) FROM ipo_metrics_cache{where_str}", tuple(params))
-            total_count = c.fetchone()[0]
+            # Compute phase summary cleanly (deduplicated when exchange == 'all')
+            c.execute(f"""
+                SELECT ticker, company_name, exchange, momentum_phase
+                FROM ipo_metrics_cache
+                {summary_where}
+            """, tuple(summary_params))
+            raw_summary_rows = [dict(r) for r in c.fetchall()]
+            summary_rows = self._deduplicate_by_exchange(raw_summary_rows) if exchange_param == 'all' else raw_summary_rows
 
-            # Calculate summary phase counts
-            summary_clauses = []
-            summary_params = []
-            if exchange_param != 'all':
-                if exchange_param == 'NSE':
-                    summary_clauses.append("exchange = 'NSE'")
-                elif exchange_param == 'BSE':
-                    summary_clauses.append("exchange = 'BSE'")
-            # Reuse max_days from above
-            if max_days is not None:
-                summary_clauses.append("days_since_listing <= ?")
-                summary_params.append(max_days)
-
-            # Volume alert filters for summary (same as main)
-            summary_volume_alert_clauses, summary_volume_alert_params = self._build_volume_alert_clauses(volume_alert_param)
-            summary_clauses.extend(summary_volume_alert_clauses)
-            summary_params.extend(summary_volume_alert_params)
-
-            if min_vol is not None:
-                summary_clauses.append("volume >= ?")
-                summary_params.append(min_vol)
-
-            summary_where = ""
-            if summary_clauses:
-                summary_where = f" WHERE {' AND '.join(summary_clauses)}"
-
-            if exchange_param == 'all':
-                c.execute(f"SELECT momentum_phase, COUNT(DISTINCT company_name) FROM ipo_metrics_cache{summary_where} GROUP BY momentum_phase", tuple(summary_params))
-            else:
-                c.execute(f"SELECT momentum_phase, COUNT(*) FROM ipo_metrics_cache{summary_where} GROUP BY momentum_phase", tuple(summary_params))
-
-            summary_rows = c.fetchall()
             summary = {"HOT": 0, "STABLE": 0, "FADING": 0, "BROKEN": 0}
-            for phase, cnt in summary_rows:
-                if phase in summary:
-                    summary[phase] = cnt
+            for item in summary_rows:
+                ph = item.get("momentum_phase")
+                if ph in summary:
+                    summary[ph] += 1
 
             # Sorting
             allowed_sort_cols = [
@@ -192,43 +217,29 @@ class IPOService:
                 ORDER BY {order_by_expr} {order}
             """
 
-            limit_offset_params = list(params)
-            if limit is not None:
-                try:
-                    limit_val = int(limit)
-                    query += " LIMIT ?"
-                    limit_offset_params.append(limit_val)
-                    if offset is not None:
-                        try:
-                            offset_val = int(offset)
-                            query += " OFFSET ?"
-                            limit_offset_params.append(offset_val)
-                        except ValueError:
-                            pass
-                except ValueError:
-                    pass
-
-            c.execute(query, tuple(limit_offset_params))
+            c.execute(query, tuple(params))
             rows = c.fetchall()
 
-            cols = [
-                'ticker', 'company_name', 'listing_date', 'exchange', 'sector', 'issue_price',
-                'listing_gain_pct', 'current_vs_issue_pct', 'current_vs_listing_pct', 'days_since_listing',
-                'rvol_ratio', 'above_listing_high', 'drawdown_from_ath', 'swing_score', 'pattern_name',
-                'momentum_phase', 'current_price', 'volume', 'change_pct', 'day_low', 'day_high',
-                'is_blue_bar', 'is_green_bar', 'is_orange_bar', 'cached_at'
-            ]
-
-            listings = []
+            raw_listings = []
+            now_dt = datetime.now()
             for r in rows:
-                ipo = dict(r)  # Use dict(row) because get_db() sets row_factory to sqlite3.Row
-                # Recalculate days_since_listing dynamically so it never goes stale
+                ipo = dict(r)
                 try:
                     lst_dt = datetime.strptime(ipo["listing_date"], "%Y-%m-%d")
-                    ipo["days_since_listing"] = (datetime.now() - lst_dt).days
+                    ipo["days_since_listing"] = (now_dt.date() - lst_dt.date()).days
                 except Exception:
-                    pass  # keep DB value if parsing fails
-                listings.append(ipo)
+                    pass
+                raw_listings.append(ipo)
+
+            deduped = self._deduplicate_by_exchange(raw_listings) if exchange_param == 'all' else raw_listings
+            total_count = len(deduped)
+
+            if offset is not None or limit is not None:
+                start = max(0, int(offset or 0))
+                end = (start + int(limit)) if limit is not None else None
+                listings = deduped[start:end]
+            else:
+                listings = deduped
 
             return {
                 "listings": listings,
@@ -328,19 +339,7 @@ class IPOService:
 
         # Deduplicate dual-listed companies (NSE vs BSE) when exchange is 'all'
         if not exchange_param or exchange_param.lower() == 'all':
-            seen = {}
-            for item in raw_listings:
-                ticker = item.get("ticker", "")
-                root_sym = ticker.split(".")[0].upper()
-                comp = (item.get("company_name") or "").strip().upper()
-                key = root_sym or comp
-                if key not in seen:
-                    seen[key] = item
-                else:
-                    # Prefer NSE listing over BSE
-                    if seen[key].get("exchange") != "NSE" and item.get("exchange") == "NSE":
-                        seen[key] = item
-            listings = list(seen.values())
+            listings = self._deduplicate_by_exchange(raw_listings)
         else:
             listings = raw_listings
 
@@ -384,19 +383,7 @@ class IPOService:
         raw_rows = [dict(row) for row in c.fetchall()]
 
         # Deduplicate dual-listed stocks (prefer NSE)
-        seen = {}
-        for row in raw_rows:
-            ticker = row.get("ticker", "")
-            root_sym = ticker.split(".")[0].upper()
-            comp = (row.get("company_name") or "").strip().upper()
-            key = root_sym or comp
-            if key not in seen:
-                seen[key] = row
-            else:
-                if seen[key].get("exchange") != "NSE" and row.get("exchange") == "NSE":
-                    seen[key] = row
-
-        unique_rows = list(seen.values())
+        unique_rows = self._deduplicate_by_exchange(raw_rows)
 
         sector_data = {}
         for row in unique_rows:
@@ -466,11 +453,18 @@ class IPOService:
                 return False  # Cooldown active
             self.last_refresh_time = current_time
 
-        # Start background thread to refresh cache asynchronously
+        # Start background thread to re-seed NSE listings & refresh cache asynchronously
+        db_path = self._resolve_db_path()
+
         def _bg_refresh():
             with self.refresh_lock:
                 try:
-                    self._refresh_ipo_metrics_internal()
+                    try:
+                        from app.api.v1.legacy_routes import seed_ipo_listings
+                        seed_ipo_listings(db_path=db_path)
+                    except Exception as seed_err:
+                        print(f"Non-fatal error seeding IPO listings before refresh: {seed_err}")
+                    self._refresh_ipo_metrics_internal(db_path=db_path)
                 except Exception as e:
                     print(f"Error in background IPO refresh: {e}")
 
@@ -478,16 +472,50 @@ class IPOService:
         t.start()
         return True
 
-    def _refresh_ipo_metrics_internal(self):
+    @staticmethod
+    def _resolve_db_path() -> str:
+        """Resolve configured SQLite database path dynamically."""
+        db_path = 'scan_history.db'
+        try:
+            from flask import current_app
+            if current_app:
+                db_path = current_app.config.get('DATABASE', 'scan_history.db')
+        except Exception:
+            pass
+        return db_path
+
+    def _refresh_ipo_metrics_internal(self, db_path: Optional[str] = None):
         """Internal method to refresh IPO metrics."""
         conn = None
         try:
-            conn = sqlite3.connect('scan_history.db')
+            db_path = db_path or self._resolve_db_path()
+            conn = sqlite3.connect(db_path)
             c = conn.cursor()
             c.execute("DELETE FROM ipo_metrics_cache WHERE ticker NOT IN (SELECT ticker FROM ipo_listings)")
             conn.commit()
             c.execute("SELECT ticker, company_name, listing_date, issue_price, listing_close, exchange, sector FROM ipo_listings")
             listings = c.fetchall()
+
+            # Enrich missing sectors in ipo_listings using TradingView NSE metadata
+            if any(not row[6] for row in listings):
+                tv_sector_map = self._fetch_tv_sector_map()
+                if tv_sector_map:
+                    enriched_listings = []
+                    sector_updates = []
+                    for row in listings:
+                        tkr, cname, ldate, iprice, lclose, exch, sec = row
+                        if not sec:
+                            root = str(tkr or "").split(".")[0].upper()
+                            matched_sec = tv_sector_map.get(root)
+                            if matched_sec:
+                                sec = matched_sec
+                                sector_updates.append((sec, tkr))
+                        enriched_listings.append((tkr, cname, ldate, iprice, lclose, exch, sec))
+                    if sector_updates:
+                        c.executemany("UPDATE ipo_listings SET sector = ? WHERE ticker = ?", sector_updates)
+                        conn.commit()
+                    listings = enriched_listings
+
             conn.close()
 
             from datetime import datetime
@@ -666,15 +694,6 @@ class IPOService:
                     valid_results = updated_results
 
             if valid_results:
-                # Resolve DB path dynamically if possible
-                db_path = 'scan_history.db'
-                try:
-                    from flask import current_app
-                    if current_app:
-                        db_path = current_app.config.get('DATABASE', 'scan_history.db')
-                except Exception:
-                    pass
-
                 conn2 = sqlite3.connect(db_path, timeout=30.0)
                 conn2.execute("PRAGMA journal_mode=WAL")
                 conn2.execute("PRAGMA busy_timeout = 30000")

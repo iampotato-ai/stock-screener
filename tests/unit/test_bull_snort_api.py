@@ -229,3 +229,41 @@ def test_screen_pre_filter_integration(client):
             mock_compute.assert_called_once()
             call_args = mock_compute.call_args[0][0]  # First positional argument (symbol)
             assert call_args == "PASS"
+
+
+def test_single_detail_and_enhanced_screen_endpoints(client):
+    """Verify /single?detail=true, /screen?enhanced=true, and /sync-universe endpoints."""
+    client.application.config['ENABLE_BULL_SNORT'] = True
+    client.application.config['BULL_SNORT_CACHE'] = None
+
+    detail_payload = {"symbol": "RELIANCE", "final_score": 82.5, "phases": [], "history": []}
+    with patch("app.services.bull_snort_service.get_bull_snort_detail", return_value=detail_payload) as mock_det:
+        resp = client.get("/api/bull_snort/single?symbol=RELIANCE&detail=true&lookback_days=5")
+        assert resp.status_code == 200
+        assert resp.get_json()["data"] == detail_payload
+        mock_det.assert_called_once_with("RELIANCE", lookback_days=5)
+
+    enhanced_bundle = {
+        "data": [{"symbol": "A", "final_score": 78.0, "setup_stage": "DMA Reclaim"}],
+        "coils": [{"symbol": "B", "coil_score": 68.0}],
+        "meta": {"universe_count": 2, "fresh_count": 2, "stale_count": 0},
+    }
+    with patch("app.database.get_nse_symbols_by_marketcap", return_value=["A", "B"]):
+        with patch("app.services.bull_snort_service.screen_bull_snort_enhanced", return_value=enhanced_bundle) as mock_enh:
+            resp = client.get("/api/bull_snort/screen?enhanced=true&lookback_days=5&allow_reclaim=true")
+            assert resp.status_code == 200
+            body = resp.get_json()
+            assert body["data"] == enhanced_bundle["data"]
+            assert body["coils"] == enhanced_bundle["coils"]
+            assert body["meta"] == enhanced_bundle["meta"]
+            mock_enh.assert_called_once()
+
+    with patch("app.services.bull_snort_service.sync_daily_bars_delta", return_value={"synced_symbols": 5, "rows_upserted": 120}):
+        with patch("app.database.get_nse_symbols_by_marketcap", return_value=["A", "B"]):
+            with patch("app.services.bull_snort_service.screen_bull_snort_enhanced", return_value=enhanced_bundle):
+                resp = client.post("/api/bull_snort/sync-universe", json={})
+                assert resp.status_code == 200
+                sync_json = resp.get_json()
+                assert sync_json["success"] is True
+                assert sync_json["sync"]["synced_symbols"] == 5
+                assert len(sync_json["data"]) == 1

@@ -77,6 +77,18 @@ def calculate_all_scores(app: Flask, force: bool = False) -> None:
             # Get active symbols from screener (limited to 300 as per spec)
             scan_results = screener_service.get_scan_results(limit=300, live=True)
             symbols: List[str] = [s['ticker'].replace("NSE:", "").replace("BSE:", "") for s in scan_results if s.get('ticker')]
+            if not app.config.get('TESTING'):
+                try:
+                    cached_scan = screener_service.get_scan_results(limit=300, live=False) or []
+                    seen = set(symbols)
+                    for cs in cached_scan:
+                        t = (cs.get('ticker') or '').replace("NSE:", "").replace("BSE:", "")
+                        if t and t not in seen:
+                            symbols.append(t)
+                            seen.add(t)
+                    symbols = symbols[:300]
+                except Exception:
+                    pass
             total = len(symbols)
 
             logger.info(f"Starting daily Momentum Confidence Score calculation for {total} symbols from screener")
@@ -102,6 +114,22 @@ def calculate_all_scores(app: Flask, force: bool = False) -> None:
                 logger.info(f"Retrieved {total} symbols from database")
 
             _mcs_job_status["total"] = total
+            # Prioritize unscored & stale (>7 days) symbols when DB is available
+            try:
+                from app.models import MomentumScore
+                from sqlalchemy import func
+                from datetime import timedelta
+                cutoff = datetime.now().date() - timedelta(days=7)
+                fresh_rows = (
+                    MomentumScore.query.with_entities(MomentumScore.symbol, func.max(MomentumScore.date))
+                    .group_by(MomentumScore.symbol)
+                    .all()
+                )
+                date_map = {r[0]: r[1] for r in fresh_rows if r[1]}
+                symbols.sort(key=lambda sym: (1 if sym in date_map and date_map[sym] >= cutoff else 0))
+            except Exception:
+                pass
+
             success_count = 0
             fail_count = 0
             batch_size = int(os.getenv('DAILY_SCORE_BATCH_SIZE', '200'))
@@ -122,6 +150,28 @@ def calculate_all_scores(app: Flask, force: bool = False) -> None:
                 # Small delay between batches to be respectful to the API
                 if batch_end < total:
                     time.sleep(0.5)
+
+            # Inject cross-sectional relative strength percentile rank (10-99) across the batch
+            rs_raw = {}
+            for sym_k, tv_d in isolated_tv_data.items():
+                if not isinstance(tv_d, dict):
+                    continue
+                w = tv_d.get('Perf.W')
+                m1 = tv_d.get('Perf.1M')
+                m3 = tv_d.get('Perf.3M')
+                m6 = tv_d.get('Perf.6M')
+                if m3 is not None or m1 is not None or m6 is not None:
+                    rs_raw[sym_k] = (
+                        (0.15 * float(w or 0.0))
+                        + (0.25 * float(m1 or 0.0))
+                        + (0.35 * float(m3 if m3 is not None else (m1 or 0.0)))
+                        + (0.25 * float(m6 if m6 is not None else (m3 or 0.0)))
+                    )
+            if len(rs_raw) >= 2:
+                sorted_syms = [k for k, _ in sorted(rs_raw.items(), key=lambda kv: kv[1])]
+                denom = len(sorted_syms) - 1
+                for idx, sym_k in enumerate(sorted_syms):
+                    isolated_tv_data[sym_k]['relative_strength_rating'] = round(10.0 + (idx / denom) * 89.0, 1)
 
             logger.info(f"Successfully fetched TradingView data for {len(isolated_tv_data)} symbols")
 

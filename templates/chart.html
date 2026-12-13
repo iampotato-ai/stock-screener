@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MomentumScan — Charts</title>
-    <meta name="description" content="Professional stock charting platform for NSE with interactive WebGL2 candlestick charts, 67+ drawing tools, native technical indicators, and live telemetry powered by Vela.">
+    <meta name="description" content="Institutional-grade NSE stock charting workspace powered by Vela WebGL2 with quarterly financials, setup telemetry, timeline marks, and AI concall catalysts.">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_icon.png') }}">
 
     <!-- Typography (Cabinet Grotesk, Geist, IBM Plex Mono) -->
@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/design-tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chart.css') }}">
 
-    <!-- Vela™ WebGL2 Financial Charting Engine (Local vendor with CDN fallback) -->
+    <!-- Vela WebGL2 Financial Charting Engine (Local vendor with CDN fallback) -->
     <script src="{{ url_for('static', filename='vendor/vela.global.min.js') }}"></script>
     <script>
       if (!window.Vela) {
@@ -37,83 +37,73 @@
       }
     </script>
 </head>
-<body class="chart-page">
+<body class="chart-page" data-chart-theme="dark">
 
-    <!-- ═══ TOP CONTROL & TELEMETRY HEADER ═══ -->
+    <!-- ═══ TOP TOOLBAR: COLLISION-FREE TERMINAL HEADER ═══ -->
     <header class="chart-header" id="chart-header">
-        <!-- Left: Navigation, Brand, Symbol Search & Watchlist -->
         <div class="chart-header__left">
             <a href="/dashboard" class="chart-nav-btn" title="Back to Dashboard">
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="10 2 4 8 10 14"/>
                 </svg>
-                <span>Dashboard</span>
+                <span class="hide-compact">Dashboard</span>
             </a>
-
-            <div class="chart-brand">
-                <span class="chart-brand__name">MomentumScan</span>
-                <span class="chart-brand__badge">VELA</span>
-            </div>
 
             <!-- Symbol Search Autocomplete -->
             <div class="symbol-search" id="symbol-search-wrapper">
                 <div class="symbol-search__input-wrap">
-                    <svg class="symbol-search__icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg class="symbol-search__icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="8"></circle>
                         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                     </svg>
-                    <input type="text" id="symbol-search-input" class="symbol-search__input" placeholder="Search NSE..." autocomplete="off" spellcheck="false" />
-                    <kbd class="symbol-search__kbd" title="Press / to search">/</kbd>
+                    <input type="text" id="symbol-search-input" class="symbol-search__input" placeholder="Search NSE..." autocomplete="off" spellcheck="false" aria-label="Search NSE Symbol" />
+                    <kbd class="symbol-search__kbd" title="Press / to focus search">/</kbd>
                 </div>
                 <div class="symbol-search__dropdown" id="symbol-search-dropdown" style="display: none;"></div>
             </div>
 
-            <!-- Quick Watchlist Pills (Top 5 liquid stocks) -->
-            <div class="watchlist-pills" id="watchlist-pills">
-                <button class="pill-btn is-active" data-symbol="RELIANCE">RELIANCE</button>
-                <button class="pill-btn" data-symbol="TCS">TCS</button>
-                <button class="pill-btn" data-symbol="INFY">INFY</button>
-                <button class="pill-btn" data-symbol="HDFCBANK">HDFCBANK</button>
-                <button class="pill-btn" data-symbol="TATAMOTORS">TATAMOTORS</button>
+            <!-- Dynamic SQLite Watchlist Dropdown -->
+            <div class="watchlist-menu-wrapper" id="watchlist-menu-wrapper">
+                <button class="action-btn watchlist-toggle-btn" id="watchlist-toggle-btn" title="Saved Watchlist">
+                    <span class="watchlist-star">★</span>
+                    <span class="hide-xs">Watchlist</span>
+                    <svg class="chevron-icon" width="8" height="8" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1L5 5L9 1"/></svg>
+                </button>
+                <div class="watchlist-dropdown" id="watchlist-dropdown" style="display: none;">
+                    <div class="watchlist-dropdown__header">
+                        <span>Saved Watchlists</span>
+                        <button type="button" class="mini-pill-action" id="btn-wl-add-current">+ Add Active</button>
+                    </div>
+                    <div class="watchlist-dropdown__body" id="watchlist-dropdown-body">
+                        <div class="dropdown-empty">Loading watchlists...</div>
+                    </div>
+                </div>
             </div>
-        </div>
 
-        <!-- Center: Live Telemetry & Quote Card -->
-        <div class="chart-header__center" id="active-symbol-stats">
-            <div class="symbol-meta">
-                <span class="symbol-meta__ticker" id="header-symbol-ticker">RELIANCE</span>
-                <span class="symbol-meta__name" id="header-symbol-name">Reliance Industries</span>
-                <span class="symbol-meta__exchange">NSE</span>
-            </div>
-            <div class="symbol-price-box">
-                <span class="symbol-price" id="header-price">₹--.--</span>
-                <span class="symbol-change-badge" id="header-change">--%</span>
-            </div>
-            <div class="symbol-quick-metrics">
-                <span class="metric-item"><span class="metric-label">O:</span> <span class="metric-val" id="header-open">--</span></span>
-                <span class="metric-item"><span class="metric-label">H:</span> <span class="metric-val" id="header-high">--</span></span>
-                <span class="metric-item"><span class="metric-label">L:</span> <span class="metric-val" id="header-low">--</span></span>
-                <span class="metric-item"><span class="metric-label">Vol:</span> <span class="metric-val" id="header-vol">--</span></span>
-                <span class="metric-item" title="Official NSE Bhavcopy Delivery % & Institutional Accumulation Score"><span class="metric-label" style="color:#10b981;">Deliv:</span> <span class="metric-val" id="header-deliv" style="color:#34d399;font-weight:700;">--%</span></span>
-            </div>
-        </div>
-
-        <!-- Right: Timeframe, Indicators, Chart Utilities -->
-        <div class="chart-header__right">
-            <!-- Timeframe Selector -->
-            <div class="control-group timeframe-group" id="timeframe-buttons">
+            <!-- Timeframes (Intraday + Swing) -->
+            <div class="control-group timeframe-group" id="timeframe-buttons" role="group" aria-label="Timeframe">
+                <button class="btn-group-item hide-xs" data-tf="1m">1m</button>
+                <button class="btn-group-item hide-xs" data-tf="5m">5m</button>
+                <button class="btn-group-item" data-tf="15m">15m</button>
+                <button class="btn-group-item hide-sm" data-tf="1h">1h</button>
                 <button class="btn-group-item is-active" data-tf="1D">1D</button>
                 <button class="btn-group-item" data-tf="1W">1W</button>
                 <button class="btn-group-item" data-tf="1M">1M</button>
             </div>
+        </div>
 
-            <!-- Indicators Dropdown -->
+        <!-- Center Tool Presets: M (MA Stack), L (HUD Overlays), E (Timeline Marks), fx, Bench -->
+        <div class="chart-header__mid">
+            <div class="control-group preset-group" role="group" aria-label="Chart Overlays">
+                <button class="btn-group-item is-active" id="btn-preset-ma" title="Toggle Moving Averages (10E / 21E / 50S / 200S)">M</button>
+                <button class="btn-group-item is-active" id="btn-preset-hud" title="Toggle Floating HUD Cards (Bio, Setup Stats, 4Q Matrix)">L</button>
+                <button class="btn-group-item is-active" id="btn-preset-marks" title="Toggle Timeline Marks (E/N/I/PP)">E</button>
+            </div>
+
+            <!-- Indicators Dropdown (fx) -->
             <div class="indicators-menu-wrapper" id="indicators-menu-wrapper">
-                <button class="action-btn indicators-toggle-btn" id="indicators-toggle-btn" title="Toggle technical indicators">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                    </svg>
-                    <span>Indicators</span>
+                <button class="action-btn indicators-toggle-btn" id="indicators-toggle-btn" title="Technical Indicators">
+                    <span class="fx-glyph">fx</span>
                     <span class="active-indicators-count" id="active-indicators-count" style="display:none;">0</span>
                     <svg class="chevron-icon" width="8" height="8" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1L5 5L9 1"/></svg>
                 </button>
@@ -166,33 +156,289 @@
                 </div>
             </div>
 
-            <!-- Utilities: Reset Zoom, Screenshot, Fullscreen -->
-            <div class="control-group utilities-group">
-                <button class="action-btn icon-only" id="btn-fit-view" title="Reset Chart Zoom / Fit Content">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="15 3 21 3 21 9"></polyline>
-                        <polyline points="9 21 3 21 3 15"></polyline>
-                        <line x1="21" y1="3" x2="14" y2="10"></line>
-                        <line x1="3" y1="21" x2="10" y2="14"></line>
-                    </svg>
+            <button class="action-btn is-active hide-xs" id="btn-toggle-benchmark" title="Toggle Benchmark Strip">
+                <span>Bench</span>
+            </button>
+        </div>
+
+        <!-- Right: Concall, Trust %, Theme, Research Sidebar, Export -->
+        <div class="chart-header__right">
+            <!-- Concall Quick Menu -->
+            <div class="popover-wrapper hide-sm" id="concall-popover-wrapper">
+                <button class="action-btn concall-pill-btn" id="btn-concall-pill" title="Latest Quarterly Concall & Transcripts">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                    <span id="header-concall-label">Concall</span>
                 </button>
-                <button class="action-btn icon-only" id="btn-screenshot" title="Export High-Res Snapshot (PNG)">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                        <circle cx="12" cy="13" r="4"></circle>
-                    </svg>
+                <div class="header-popover" id="concall-popover" style="display: none;">
+                    <div class="header-popover__title">Investor Concalls & Presentations</div>
+                    <div class="header-popover__body" id="concall-popover-body">
+                        <div class="dropdown-empty">Loading concall filings...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Management Trust % Breakdown -->
+            <div class="popover-wrapper hide-xs" id="trust-popover-wrapper">
+                <button class="action-btn trust-pill-btn" id="btn-trust-pill" title="Management Trust score based on execution consistency & governance">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    <span id="header-trust-label">Trust --%</span>
                 </button>
-                <button class="action-btn icon-only" id="btn-fullscreen" title="Toggle Fullscreen">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-                    </svg>
+                <div class="header-popover" id="trust-popover" style="display: none;">
+                    <div class="header-popover__title">
+                        <span>Management Trust Audit</span>
+                        <span class="trust-popover-badge" id="trust-popover-score">--%</span>
+                    </div>
+                    <div class="header-popover__sub" id="trust-popover-rationale">
+                        Scored deterministically across promoter pledge, earnings consistency, ROCE, balance sheet & disclosures.
+                    </div>
+                    <div class="header-popover__body" id="trust-popover-factors"></div>
+                </div>
+            </div>
+
+            <!-- Active Ticker Badge (mobile quick reference) -->
+            <span class="header-mobile-ticker" id="header-mobile-ticker">RELIANCE</span>
+
+            <!-- Light / Dark Theme Switch -->
+            <button class="action-btn icon-only" id="btn-theme-toggle" title="Switch Light / Dark Mode">
+                <span id="theme-toggle-icon">☀️</span>
+            </button>
+
+            <!-- Toggle Right Research Sidebar -->
+            <button class="action-btn is-active" id="btn-toggle-sidebar" title="Toggle Key Triggers & Research Panel">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+                <span class="hide-md">Triggers</span>
+            </button>
+
+            <!-- Utilities -->
+            <div class="control-group utilities-group hide-xs">
+                <button class="action-btn icon-only" id="btn-fit-view" title="Fit Chart View">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+                </button>
+                <button class="action-btn icon-only" id="btn-screenshot" title="Export PNG Snapshot">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                </button>
+                <button class="action-btn icon-only hide-sm" id="btn-fullscreen" title="Fullscreen">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
                 </button>
             </div>
         </div>
     </header>
 
-    <!-- ═══ VELA WEBGL2 CHART CANVAS ═══ -->
-    <main id="chart-app" class="chart-app-container"></main>
+    <!-- ═══ TOP BENCHMARK COMPARISON PANE ═══ -->
+    <section class="chart-benchmark-strip" id="chart-benchmark-strip">
+        <div class="bench-left">
+            <div class="bench-selector" id="benchmark-buttons">
+                <button class="bench-btn is-active" data-bench="CNXSMALLCAP">CNXSMALLCAP</button>
+                <button class="bench-btn" data-bench="NIFTY50">NIFTY 50</button>
+                <button class="bench-btn hide-xs" data-bench="NIFTYMIDCAP">MIDCAP 50</button>
+                <button class="bench-btn hide-sm" data-bench="NIFTY500">NIFTY 500</button>
+            </div>
+            <div class="bench-ohlc" id="bench-ohlc">
+                <span class="bench-ohlc__label" id="bench-label">CNXSMALLCAP · NSE</span>
+                <span class="bench-ohlc__nums" id="bench-nums">Loading benchmark...</span>
+                <span class="bench-ohlc__chg" id="bench-chg">--%</span>
+            </div>
+        </div>
+        <div class="bench-spark-wrap">
+            <svg id="benchmark-spark-svg" class="bench-spark-svg" viewBox="0 0 600 44" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="bench-price-pill" id="bench-price-pill">--</div>
+        <button type="button" class="bench-close-btn" id="btn-bench-close" title="Hide Benchmark Strip">×</button>
+    </section>
+
+    <!-- ═══ DEDICATED ACTIVE SYMBOL OHLC TELEMETRY BAR (Zero Canvas Overlap) ═══ -->
+    <div class="chart-symbol-bar" id="vela-ohlc-overlay">
+        <div class="ohlc-title-row">
+            <span class="ohlc-symbol-badge" id="header-symbol-ticker">--</span>
+            <span class="ohlc-company" id="header-symbol-name">Loading...</span>
+            <span class="ohlc-sep">·</span>
+            <span class="ohlc-tf" id="overlay-tf">1D</span>
+            <span class="ohlc-sep">·</span>
+            <span class="ohlc-ex">NSE</span>
+        </div>
+        <div class="ohlc-metrics-row">
+            <span class="symbol-price" id="header-price">₹--.--</span>
+            <span class="symbol-change-badge" id="header-change">--%</span>
+            <span class="ohlc-item hide-xs">O <strong id="header-open">--</strong></span>
+            <span class="ohlc-item hide-xs">H <strong id="header-high">--</strong></span>
+            <span class="ohlc-item hide-xs">L <strong id="header-low">--</strong></span>
+            <span class="ohlc-item">Vol <strong id="header-vol">--</strong></span>
+            <span class="ohlc-item hide-sm">Deliv <strong id="header-deliv" style="color:#34d399;">--%</strong></span>
+        </div>
+    </div>
+
+    <!-- ═══ SPLIT WORKSPACE: VELA CHART + FLOATING HUDs + KEY TRIGGERS PANEL ═══ -->
+    <div class="chart-workspace" id="chart-workspace">
+        <!-- Main Interactive Vela Canvas Container -->
+        <main class="chart-canvas-stage" id="chart-canvas-stage">
+            <div id="chart-app" class="chart-app-container"></div>
+
+            <!-- Floating HUD 1 (Left): Company Profile & Bio Card -->
+            <aside class="chart-hud hud-bio" id="hud-bio-card">
+                <div class="hud-bio__header">
+                    <strong id="hud-bio-title">Loading Company Profile...</strong>
+                    <span class="hud-bio__sector-badge" id="hud-bio-sector-tag">NSE</span>
+                </div>
+                <p class="hud-bio__text" id="hud-bio-desc">Fetching company overview, sector tags & investor disclosures...</p>
+                <div class="hud-bio__meta">
+                    <div><span>Sector</span><strong id="hud-bio-sector">--</strong></div>
+                    <div><span>Industry</span><strong id="hud-bio-industry">--</strong></div>
+                </div>
+                <div class="hud-bio__footer">
+                    <span class="mini-hud-chip" id="hud-bio-concall">Concall · --</span>
+                    <span class="mini-hud-chip trust-chip" id="hud-bio-trust">Trust --%</span>
+                </div>
+            </aside>
+
+            <!-- Floating HUD 2 (Top-Right): Setup Badges, ADR, ₹Vol, UC/LC, Pullbacks -->
+            <aside class="chart-hud hud-stats" id="hud-stats-card">
+                <div class="hud-stats__badges">
+                    <span class="setup-pill is-vcp" id="hud-vcp-badge" style="display:none;">VCP</span>
+                    <span class="setup-pill is-stage" id="hud-stage-badge">Stage --</span>
+                    <span class="setup-pill is-hvy" id="hud-hvy-badge" style="display:none;">HVY --</span>
+                </div>
+                <div class="hud-stats__grid">
+                    <div class="stat-row"><span>₹Vol</span><strong id="hud-turnover-cr">-- Cr</strong></div>
+                    <div class="stat-row"><span>ADR (14D)</span><strong id="hud-adr-pct">--%</strong></div>
+                    <div class="stat-row"><span>UC 20%</span><strong class="text-up" id="hud-uc-price">--</strong></div>
+                    <div class="stat-row"><span>LC 20%</span><strong class="text-down" id="hud-lc-price">--</strong></div>
+                </div>
+                <div class="hud-stats__pullbacks" id="hud-pullbacks-row" style="display:none;">
+                    <span class="pb-badge pb-max" id="hud-pb-max">MAX --%</span>
+                    <span class="pb-badge pb-latest" id="hud-pb-latest">--%</span>
+                </div>
+            </aside>
+
+            <!-- Floating HUD 3 (Bottom-Left): 4Q Financials Matrix -->
+            <aside class="chart-hud hud-financials" id="hud-financials-card">
+                <div class="hud-fin__header">
+                    <span class="mcap-label">Mcap <strong id="hud-mcap-val">-- Cr</strong></span>
+                    <span class="mcap-roce" id="hud-roce-val">ROCE --%</span>
+                    <button type="button" class="hud-min-btn" id="btn-min-fin" title="Collapse Matrix">–</button>
+                </div>
+                <div class="hud-fin__table-wrap" id="hud-fin-table-wrap">
+                    <table class="fin-matrix-table">
+                        <thead>
+                            <tr>
+                                <th>FQ</th>
+                                <th>EPS</th>
+                                <th>YoY</th>
+                                <th>QoQ</th>
+                                <th>Sales</th>
+                                <th>YoY</th>
+                                <th>QoQ</th>
+                                <th>OPM%</th>
+                                <th>P/E</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hud-fin-tbody">
+                            <tr><td colspan="9" class="fin-empty">Loading 4Q financials...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="hud-fin__footer">
+                    <div class="signal-row">
+                        <span class="signal-row__label">Consistent</span>
+                        <span class="dot-metric"><i class="signal-dot" id="dot-cons-sales"></i>Sales</span>
+                        <span class="dot-metric"><i class="signal-dot" id="dot-cons-pat"></i>PAT</span>
+                        <span class="dot-metric"><i class="signal-dot" id="dot-cons-opm"></i>OPM</span>
+                    </div>
+                    <div class="signal-row">
+                        <span class="signal-row__label">Accelerating</span>
+                        <span class="dot-metric"><i class="signal-dot" id="dot-acc-sales"></i>Sales</span>
+                        <span class="dot-metric"><i class="signal-dot" id="dot-acc-pat"></i>PAT</span>
+                        <span class="dot-metric"><i class="signal-dot" id="dot-acc-opm"></i>OPM</span>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Mark Click Inspector Toast -->
+            <div class="mark-detail-toast" id="mark-detail-toast" style="display: none;">
+                <span class="mark-toast__badge" id="mark-toast-badge">E</span>
+                <div class="mark-toast__text">
+                    <strong id="mark-toast-date">--</strong>
+                    <span id="mark-toast-title">--</span>
+                </div>
+                <a href="#" target="_blank" rel="noopener" class="mark-toast__link" id="mark-toast-link" style="display:none;">Filing ↗</a>
+                <button type="button" class="mark-toast__close" id="mark-toast-close">×</button>
+            </div>
+        </main>
+
+        <!-- Right Collapsible Research & Key Triggers Sidebar -->
+        <aside class="chart-research-panel" id="chart-research-panel">
+            <div class="rp-header">
+                <div class="rp-header__top">
+                    <div class="rp-title-block">
+                        <h2 id="rp-symbol">--</h2>
+                        <p id="rp-subtitle">NSE · Loading sector...</p>
+                    </div>
+                    <button type="button" class="rp-close-btn" id="btn-rp-close" title="Collapse Panel">×</button>
+                </div>
+
+                <div class="rp-kpi-strip">
+                    <span class="rp-kpi">RS <strong id="rp-rs">--</strong></span>
+                    <span class="rp-kpi">52W High <strong id="rp-52w">--%</strong></span>
+                    <span class="rp-kpi pill-track" id="rp-stage-pill">Tracking</span>
+                    <span class="rp-kpi" id="rp-mcs-wrap" style="display:none;">MCS <strong id="rp-mcs">--</strong></span>
+                </div>
+
+                <div class="rp-actions-row">
+                    <button type="button" class="rp-action-btn" id="btn-rp-watchlist">★ + Watchlist</button>
+                    <button type="button" class="rp-action-btn is-ai" id="btn-rp-ai-audit">✨ AI Concall Audit</button>
+                </div>
+            </div>
+
+            <div class="rp-scroll">
+                <!-- Active Theme Highlight -->
+                <div class="rp-section-header">
+                    <span>Key Triggers</span>
+                    <span class="rp-trigger-count" id="rp-trigger-count">--</span>
+                </div>
+
+                <div class="trigger-card is-theme" id="rp-active-theme-card">
+                    <div class="trigger-card__head">
+                        <span class="trigger-card__tag">
+                            <span class="spark-bolt">⚡</span>
+                            <strong id="rp-theme-title">Active Theme</strong>
+                        </span>
+                        <span class="trigger-badge badge-theme">Active Theme</span>
+                    </div>
+                    <p class="trigger-card__body" id="rp-theme-summary">
+                        Loading fundamental theme & capacity growth catalysts...
+                    </p>
+                </div>
+
+                <!-- Dynamic Catalyst & Concall Feed -->
+                <div class="triggers-feed" id="rp-triggers-feed">
+                    <div class="dropdown-empty">Loading filings, concalls & triggers...</div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ═══ BOTTOM LOOKBACK BAR, MARKS LEGEND & IST CLOCK ═══ -->
+    <footer class="chart-bottom-bar" id="chart-bottom-bar">
+        <div class="range-buttons" id="range-buttons" role="group" aria-label="Lookback Range">
+            <button class="range-btn" data-range="1D">1D</button>
+            <button class="range-btn" data-range="5D">5D</button>
+            <button class="range-btn" data-range="1M">1M</button>
+            <button class="range-btn" data-range="3M">3M</button>
+            <button class="range-btn" data-range="6M">6M</button>
+            <button class="range-btn" data-range="YTD">YTD</button>
+            <button class="range-btn is-active" data-range="1Y">1Y</button>
+            <button class="range-btn" data-range="5Y">5Y</button>
+            <button class="range-btn" data-range="ALL">All</button>
+        </div>
+
+        <div class="marks-legend hide-sm" id="marks-legend">
+            <button type="button" class="mark-chip is-active" data-mark-group="earnings"><span class="m-badge m-e">E</span>Results</button>
+            <button type="button" class="mark-chip is-active" data-mark-group="news"><span class="m-badge m-n">N</span>Filings</button>
+            <button type="button" class="mark-chip is-active" data-mark-group="insider"><span class="m-badge m-i">I</span>Insider</button>
+            <button type="button" class="mark-chip is-active" data-mark-group="pocket_pivot"><span class="m-badge m-pp">PP</span>Pocket Pivot</button>
+        </div>
+
+        <div class="chart-ist-clock" id="chart-ist-clock">--:--:-- UTC+5:30</div>
+    </footer>
 
     <!-- ═══ SCRIPTS ═══ -->
     <script src="{{ url_for('static', filename='js/vela-nse-provider.js') }}"></script>

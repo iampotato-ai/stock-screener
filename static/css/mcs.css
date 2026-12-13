@@ -1,0 +1,896 @@
+/* ==========================================================================
+   MomentumScan — Momentum Confidence Score™ (#view-momentum-score & #mcs-drawer)
+   Scoped design tokens, 5 actionable KPI cards, 1440px-fit 11-column leaderboard,
+   Score Distribution & Regime analytics, Slide-Over Inspector Drawer,
+   Mobile stacked cards, and Full Dark / Light Theme Parity.
+   ========================================================================== */
+
+:root {
+  --mcs-surface: rgba(15, 23, 42, 0.72);
+  --mcs-surface-elevated: rgba(30, 41, 59, 0.58);
+  --mcs-surface-soft: rgba(255, 255, 255, 0.03);
+  --mcs-border: rgba(148, 163, 184, 0.14);
+  --mcs-border-strong: rgba(148, 163, 184, 0.28);
+  --mcs-text-primary: #f1f5f9;
+  --mcs-text-secondary: #94a3b8;
+  --mcs-text-muted: #64748b;
+  --mcs-accent: #a855f7;
+  --mcs-accent-strong: #c084fc;
+  --mcs-swing: #f59e0b;
+  --mcs-radius-lg: 12px;
+  --mcs-radius-md: 8px;
+  --mcs-radius-sm: 6px;
+}
+
+#view-momentum-score .mcs-workspace-wrapper {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0.25rem 0 1.25rem 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+   1. Header, Pills & Mode Switcher
+   -------------------------------------------------------------------------- */
+#view-momentum-score .mcs-header-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  background: var(--mcs-surface);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-lg);
+  padding: 0.9rem 1.15rem;
+}
+
+#view-momentum-score .mcs-header-title {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--mcs-text-primary);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  letter-spacing: -0.01em;
+}
+
+#view-momentum-score .mcs-header-subtitle {
+  font-size: 0.79rem;
+  color: var(--mcs-text-secondary);
+  margin-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+#view-momentum-score .mcs-universe-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.16rem 0.58rem;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.14);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+#view-momentum-score .mcs-regime-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+#view-momentum-score .mcs-regime-pill.fused {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+#view-momentum-score .mcs-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+#view-momentum-score #mcs-mode-toggle {
+  display: inline-flex;
+  background: var(--mcs-surface-elevated);
+  border: 1px solid var(--mcs-border-strong);
+  border-radius: var(--mcs-radius-md);
+  padding: 3px;
+  gap: 3px;
+}
+
+#view-momentum-score .mcs-mode-btn {
+  padding: 0.36rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--mcs-radius-sm);
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: transparent;
+  color: var(--mcs-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+#view-momentum-score .mcs-mode-btn:hover {
+  color: var(--mcs-text-primary);
+}
+
+#view-momentum-score .mcs-mode-btn.classic-active {
+  background: rgba(139, 92, 246, 0.24);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.38);
+}
+
+#view-momentum-score .mcs-mode-btn.swing-active {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+#view-momentum-score .mcs-run-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 1rem;
+  border: none;
+  border-radius: var(--mcs-radius-md);
+  background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 3px 12px rgba(124, 58, 237, 0.28);
+}
+
+#view-momentum-score .mcs-run-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+#view-momentum-score .mcs-run-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* --------------------------------------------------------------------------
+   2. Progress Banner & Sub-Tabs
+   -------------------------------------------------------------------------- */
+#view-momentum-score #mcs-progress-container {
+  background: var(--mcs-surface);
+  border: 1px solid rgba(168, 85, 247, 0.3);
+  border-radius: var(--mcs-radius-md);
+  padding: 0.75rem 1rem;
+}
+
+#view-momentum-score .mcs-sub-tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+#view-momentum-score .mcs-sub-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: var(--mcs-radius-md);
+  background: var(--mcs-surface);
+  border: 1px solid var(--mcs-border);
+  color: var(--mcs-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+#view-momentum-score .mcs-sub-tab:hover {
+  border-color: var(--mcs-border-strong);
+  color: var(--mcs-text-primary);
+}
+
+#view-momentum-score .mcs-sub-tab.active {
+  background: rgba(168, 85, 247, 0.14);
+  border-color: rgba(168, 85, 247, 0.45);
+  color: #c084fc;
+}
+
+#view-momentum-score .mcs-tab-pill {
+  font-size: 0.7rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--mcs-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-momentum-score .mcs-sub-tab.active .mcs-tab-pill {
+  background: rgba(168, 85, 247, 0.25);
+  color: #e9d5ff;
+}
+
+/* --------------------------------------------------------------------------
+   3. Five Actionable Clickable KPI Cards
+   -------------------------------------------------------------------------- */
+#view-momentum-score .mcs-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+#view-momentum-score .mcs-kpi-card {
+  background: var(--mcs-surface);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-md);
+  padding: 0.72rem 0.9rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+  user-select: none;
+}
+
+#view-momentum-score .mcs-kpi-card:hover {
+  border-color: rgba(168, 85, 247, 0.42);
+  transform: translateY(-1px);
+}
+
+#view-momentum-score .mcs-kpi-card.active {
+  border-color: rgba(168, 85, 247, 0.68);
+  background: rgba(168, 85, 247, 0.1);
+}
+
+#view-momentum-score .mcs-kpi-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+  color: var(--mcs-text-muted);
+}
+
+#view-momentum-score .mcs-kpi-val {
+  font-size: 1.38rem;
+  font-weight: 800;
+  color: var(--mcs-text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+#view-momentum-score .mcs-kpi-sub {
+  font-size: 0.68rem;
+  color: var(--mcs-text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   4. Parameters & Filter Bar
+   -------------------------------------------------------------------------- */
+#view-momentum-score .mcs-params-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  background: var(--mcs-surface);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-lg);
+  padding: 0.68rem 1rem;
+}
+
+#view-momentum-score .mcs-params-left,
+#view-momentum-score .mcs-params-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#view-momentum-score .mcs-param-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+#view-momentum-score .mcs-param-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--mcs-text-secondary);
+}
+
+#view-momentum-score .mcs-select,
+#view-momentum-score .mcs-search-input {
+  background: var(--mcs-surface-elevated);
+  border: 1px solid var(--mcs-border-strong);
+  color: var(--mcs-text-primary);
+  border-radius: var(--mcs-radius-sm);
+  padding: 0.38rem 0.6rem;
+  font-size: 0.78rem;
+  font-family: inherit;
+  outline: none;
+}
+
+#view-momentum-score .mcs-select option {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
+#view-momentum-score .mcs-search-input {
+  min-width: 170px;
+}
+
+#view-momentum-score .mcs-search-input:focus,
+#view-momentum-score .mcs-select:focus {
+  border-color: var(--mcs-accent);
+}
+
+#view-momentum-score .mcs-chip-group {
+  display: inline-flex;
+  background: var(--mcs-surface-elevated);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+#view-momentum-score .mcs-chip-btn {
+  border: none;
+  background: transparent;
+  color: var(--mcs-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.28rem 0.55rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+#view-momentum-score .mcs-chip-btn:hover {
+  color: var(--mcs-text-primary);
+}
+
+#view-momentum-score .mcs-chip-btn.active {
+  background: rgba(168, 85, 247, 0.24);
+  color: #e9d5ff;
+}
+
+#view-momentum-score .mcs-btn-outline {
+  background: transparent;
+  border: 1px solid var(--mcs-border-strong);
+  color: var(--mcs-text-secondary);
+  border-radius: var(--mcs-radius-sm);
+  padding: 0.36rem 0.68rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+#view-momentum-score .mcs-btn-outline:hover {
+  border-color: rgba(168, 85, 247, 0.48);
+  color: var(--mcs-text-primary);
+}
+
+#view-momentum-score .mcs-btn-outline.active {
+  background: rgba(168, 85, 247, 0.16);
+  border-color: rgba(168, 85, 247, 0.5);
+  color: #d8b4fe;
+}
+
+#view-momentum-score #mcs-results-count {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--mcs-text-primary);
+  margin: 0.1rem 0;
+}
+
+/* --------------------------------------------------------------------------
+   5. Compact 1440px-Fit Leaderboard Table (Zero Horizontal Clipping)
+   -------------------------------------------------------------------------- */
+#view-momentum-score .mcs-table-card {
+  background: var(--mcs-surface);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-lg);
+  overflow: hidden;
+}
+
+#view-momentum-score .mcs-table-scroll {
+  overflow-x: auto;
+  max-height: 600px;
+}
+
+#view-momentum-score .mcs-table-compact {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.8rem;
+}
+
+#view-momentum-score .mcs-table-compact thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: rgba(15, 23, 42, 0.96);
+  padding: 0.56rem 0.45rem;
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mcs-text-muted);
+  border-bottom: 1px solid var(--mcs-border-strong);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+#view-momentum-score .mcs-table-compact thead th:hover {
+  color: var(--mcs-text-primary);
+}
+
+#view-momentum-score .mcs-table-compact thead th.sorted {
+  color: #c084fc;
+}
+
+#view-momentum-score .mcs-table-compact tbody tr {
+  border-bottom: 1px solid var(--mcs-border);
+  transition: background 0.12s ease;
+  cursor: pointer;
+}
+
+#view-momentum-score .mcs-table-compact tbody tr:hover {
+  background: rgba(168, 85, 247, 0.06);
+}
+
+#view-momentum-score .mcs-table-compact td {
+  padding: 0.48rem 0.45rem;
+  vertical-align: middle;
+  color: var(--mcs-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-momentum-score .mcs-sym-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  min-width: 138px;
+}
+
+#view-momentum-score .mcs-sym-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#view-momentum-score .mcs-sub-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.67rem;
+  color: var(--mcs-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 145px;
+}
+
+#view-momentum-score .mcs-stale-pill {
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 0.05rem 0.32rem;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+#view-momentum-score .mcs-sub-val {
+  font-size: 0.69rem;
+  color: var(--mcs-text-secondary);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+#view-momentum-score .mcs-score-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 0.18rem 0.48rem;
+  border-radius: 5px;
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+
+#view-momentum-score .mcs-pillar-val {
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+
+#view-momentum-score .mcs-mini-bar {
+  width: 36px;
+  height: 3px;
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 99px;
+  margin-left: auto;
+  margin-top: 3px;
+  overflow: hidden;
+}
+
+#view-momentum-score .mcs-mini-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+}
+
+#view-momentum-score .mcs-badge-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  max-width: 195px;
+}
+
+#view-momentum-score .mcs-badge-chip {
+  display: inline-block;
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 0.12rem 0.38rem;
+  border-radius: 4px;
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  background: rgba(168, 85, 247, 0.12);
+  color: #c084fc;
+  white-space: nowrap;
+}
+
+#view-momentum-score .mcs-badge-chip.swing {
+  border-color: rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+
+#view-momentum-score .mcs-badge-chip.breakout {
+  border-color: rgba(16, 185, 129, 0.32);
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+}
+
+#view-momentum-score .mcs-actions-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  justify-content: flex-end;
+}
+
+#view-momentum-score .mcs-action-btn {
+  padding: 0.22rem 0.45rem;
+  border-radius: 4px;
+  border: 1px solid var(--mcs-border-strong);
+  background: var(--mcs-surface-elevated);
+  color: var(--mcs-text-secondary);
+  font-size: 0.69rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+#view-momentum-score .mcs-action-btn:hover {
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.5);
+}
+
+/* --------------------------------------------------------------------------
+   6. Score Distribution & Regime Panel
+   -------------------------------------------------------------------------- */
+#view-momentum-score .mcs-dist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 0.85rem;
+}
+
+#view-momentum-score .mcs-dist-card {
+  background: var(--mcs-surface);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-lg);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+#view-momentum-score .mcs-dist-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--mcs-text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#view-momentum-score .mcs-hist-row {
+  display: grid;
+  grid-template-columns: 115px 1fr 48px;
+  gap: 0.65rem;
+  align-items: center;
+  font-size: 0.76rem;
+}
+
+#view-momentum-score .mcs-hist-track {
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+
+#view-momentum-score .mcs-hist-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.35s ease;
+}
+
+/* --------------------------------------------------------------------------
+   7. MCS Slide-Over Drawer (#mcs-drawer)
+   -------------------------------------------------------------------------- */
+#mcs-drawer {
+  position: fixed;
+  top: 0;
+  right: -430px;
+  width: 430px;
+  max-width: 100vw;
+  height: 100vh;
+  visibility: hidden;
+  z-index: 9999;
+  background: var(--color-surface-card, #0f172a);
+  border-left: 1px solid var(--mcs-border-strong);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#mcs-drawer .mcs-drawer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid var(--mcs-border);
+  gap: 0.5rem;
+}
+
+#mcs-drawer .mcs-drawer-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.9rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+#mcs-drawer .mcs-drawer-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.85rem 1.2rem;
+  border-top: 1px solid var(--mcs-border);
+  flex-wrap: wrap;
+}
+
+#mcs-drawer .mcs-dual-rings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+#mcs-drawer .mcs-ring-box {
+  background: var(--mcs-surface-soft);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-md);
+  padding: 0.75rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+#mcs-drawer .mcs-drawer-card {
+  background: var(--mcs-surface-soft);
+  border: 1px solid var(--mcs-border);
+  border-radius: var(--mcs-radius-md);
+  padding: 0.78rem 0.9rem;
+}
+
+#mcs-drawer .mcs-drawer-btn-outline {
+  background: transparent;
+  border: 1px solid var(--mcs-border-strong);
+  color: var(--mcs-text-secondary);
+  border-radius: var(--mcs-radius-sm);
+  padding: 0.36rem 0.68rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#mcs-drawer .mcs-drawer-btn-outline:hover {
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.55);
+}
+
+#mcs-drawer .mcs-drawer-btn-primary {
+  background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+  border: none;
+  color: #ffffff;
+  border-radius: var(--mcs-radius-sm);
+  padding: 0.38rem 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   8. Mobile Responsive (<= 768px Stacked Cards)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1120px) {
+  #view-momentum-score .mcs-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  #view-momentum-score .mcs-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #view-momentum-score .mcs-params-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #view-momentum-score .mcs-table-compact thead {
+    display: none;
+  }
+
+  #view-momentum-score .mcs-table-compact,
+  #view-momentum-score .mcs-table-compact tbody,
+  #view-momentum-score .mcs-table-compact tr,
+  #view-momentum-score .mcs-table-compact td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  #view-momentum-score .mcs-table-compact tbody tr {
+    margin-bottom: 0.7rem;
+    border: 1px solid var(--mcs-border-strong);
+    border-radius: 10px;
+    padding: 0.65rem 0.8rem;
+    background: var(--mcs-surface-elevated);
+  }
+
+  #view-momentum-score .mcs-table-compact td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: right !important;
+    padding: 0.28rem 0;
+    border-bottom: 1px dashed var(--mcs-border);
+  }
+
+  #view-momentum-score .mcs-table-compact td:last-child {
+    border-bottom: none;
+    padding-top: 0.45rem;
+  }
+
+  #view-momentum-score .mcs-table-compact td::before {
+    content: attr(data-label);
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--mcs-text-muted);
+    text-transform: uppercase;
+    margin-right: 0.65rem;
+    text-align: left;
+  }
+
+  #view-momentum-score .mcs-dist-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. Light Theme Parity (body[data-theme="light"])
+   -------------------------------------------------------------------------- */
+body[data-theme="light"] #view-momentum-score,
+body[data-theme="light"] #mcs-drawer {
+  --mcs-surface: rgba(255, 255, 255, 0.96);
+  --mcs-surface-elevated: rgba(241, 245, 249, 0.98);
+  --mcs-surface-soft: rgba(248, 250, 252, 0.96);
+  --mcs-border: rgba(15, 23, 42, 0.12);
+  --mcs-border-strong: rgba(15, 23, 42, 0.22);
+  --mcs-text-primary: #0f172a;
+  --mcs-text-secondary: #475569;
+  --mcs-text-muted: #64748b;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-workspace-wrapper {
+  background: #f1f5f9 !important;
+  border-radius: var(--mcs-radius-lg);
+  padding: 0.85rem !important;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-table-compact thead th {
+  background: #f8fafc;
+  color: #334155;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-select option {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-mode-btn.classic-active {
+  background: rgba(124, 58, 237, 0.14);
+  color: #6d28d9;
+  border-color: rgba(124, 58, 237, 0.38);
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-mode-btn.swing-active {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.4);
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-sub-tab.active,
+body[data-theme="light"] #view-momentum-score .mcs-chip-btn.active {
+  background: rgba(124, 58, 237, 0.14);
+  color: #6d28d9;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-sub-tab.active .mcs-tab-pill {
+  background: rgba(124, 58, 237, 0.22);
+  color: #5b21b6;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-universe-pill {
+  background: rgba(124, 58, 237, 0.12);
+  color: #6d28d9;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-regime-pill {
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-regime-pill.fused {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+body[data-theme="light"] #view-momentum-score .mcs-badge-chip { color: #6d28d9; }
+body[data-theme="light"] #view-momentum-score .mcs-badge-chip.swing { color: #b45309; }
+body[data-theme="light"] #view-momentum-score .mcs-badge-chip.breakout { color: #047857; }
+body[data-theme="light"] #view-momentum-score .mcs-stale-pill { color: #b45309; }
+body[data-theme="light"] #view-momentum-score .mcs-btn-outline.active { color: #6d28d9; border-color: #7c3aed; }
+body[data-theme="light"] #view-momentum-score .mcs-action-btn { background: #f8fafc; color: #334155; }
+
+body[data-theme="light"] #mcs-drawer {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+body[data-theme="light"] #mcs-drawer .mcs-drawer-btn-outline {
+  background: #f8fafc;
+  color: #0f172a;
+}
