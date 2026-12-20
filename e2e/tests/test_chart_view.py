@@ -71,6 +71,14 @@ def test_chart_view():
         page.click("#btn-preset-marks")
         assert page.locator("#btn-preset-marks").evaluate("el => el.classList.contains('is-active')")
 
+        # Open & close Concall popover and verify real public document links (no broken Screener login Notes)
+        page.click("#btn-concall-pill")
+        assert page.locator("#concall-popover").is_visible()
+        assert page.locator("#concall-popover-body .concall-row").count() >= 1
+        assert "Notes" not in page.locator("#concall-popover-body").inner_text()
+        page.click("#btn-concall-pill")
+        assert not page.locator("#concall-popover").is_visible()
+
         # Open & close Trust breakdown popover
         page.click("#btn-trust-pill")
         assert page.locator("#trust-popover").is_visible()

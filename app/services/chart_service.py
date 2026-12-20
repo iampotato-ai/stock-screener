@@ -8,7 +8,7 @@ import re
 import time
 import threading
 from collections import OrderedDict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -166,12 +166,18 @@ def _fetch_intraday_ohlcv(ticker: str, range_str: str = "5d", interval: str = "1
         volumes = quote.get("volume") or []
 
         bars: List[Dict[str, Any]] = []
+        ist = timezone(timedelta(hours=5, minutes=30))
         for i, ts in enumerate(timestamps):
             if (
                 i < len(closes) and closes[i] is not None
                 and i < len(highs) and highs[i] is not None
                 and i < len(lows) and lows[i] is not None
             ):
+                # Keep regular NSE continuous session candles only (09:15 to 15:29 IST)
+                dt_ist = datetime.fromtimestamp(int(ts), tz=ist)
+                hhmm = dt_ist.hour * 60 + dt_ist.minute
+                if hhmm < (9 * 60 + 15) or hhmm >= (15 * 60 + 30):
+                    continue
                 c = float(closes[i])
                 bars.append({
                     "time": int(ts),
@@ -295,6 +301,14 @@ def get_live_quote(symbol: str) -> Optional[Dict[str, Any]]:
 
         change = round(price - prev_close, 2) if price and prev_close else 0
         change_pct = round((change / prev_close) * 100, 2) if prev_close else 0
+        market_time = meta.get("regularMarketTime")
+        market_date = None
+        if market_time:
+            try:
+                ist = timezone(timedelta(hours=5, minutes=30))
+                market_date = datetime.fromtimestamp(int(market_time), tz=ist).strftime("%Y-%m-%d")
+            except (TypeError, ValueError, OSError):
+                market_date = None
 
         result = {
             "price": round(price, 2) if price else None,
@@ -305,7 +319,8 @@ def get_live_quote(symbol: str) -> Optional[Dict[str, Any]]:
             "prev_close": round(float(prev_close), 2) if prev_close else None,
             "change": change,
             "change_pct": change_pct,
-            "market_time": meta.get("regularMarketTime"),
+            "market_time": market_time,
+            "market_date": market_date,
             "market_state": meta.get("marketState", "CLOSED"),
         }
 
@@ -1058,16 +1073,23 @@ def _generate_ai_narrative(
     about: str,
     matrix: Dict[str, Any],
     announcements: List[Dict[str, Any]],
+    concalls: List[Dict[str, Any]],
     trust_info: Dict[str, Any],
 ) -> Optional[Dict[str, Any]]:
     """Optional on-demand AI synthesis of active theme, triggers, and concall trust."""
     import json
+    import os
     from app.services.ai_service import ai_service
 
     ann_lines = "\n".join(
         f"- [{a.get('date_label', a.get('date_iso', ''))}] {a.get('title', '')}: {a.get('summary', '')}"
         for a in announcements[:5]
     ) or "No recent BSE filings parsed."
+
+    concall_lines = "\n".join(
+        f"- {c.get('quarter', '')}: " + ", ".join(k.replace("_url", "").upper() for k in ("transcript_url", "ppt_url", "rec_url") if c.get(k))
+        for c in (concalls or [])[:4]
+    ) or "No recent concall links logged."
 
     q_lines = "\n".join(
         f"- {r['fq']}: Sales {r['sales']} Cr ({r.get('sales_yoy_pct')}% YoY), EPS {r['eps']} ({r.get('eps_yoy_pct')}% YoY), OPM {r.get('opm_pct')}%"
@@ -1078,38 +1100,75 @@ def _generate_ai_narrative(
         f"You are an institutional Indian equity research analyst inspecting NSE:{symbol}.\n"
         f"Company bio: {about[:400]}\n"
         f"Latest quarters:\n{q_lines}\n"
+        f"Recent concalls:\n{concall_lines}\n"
         f"Recent BSE announcements:\n{ann_lines}\n"
         f"Quantitative governance/execution Trust baseline: {trust_info.get('score')}%\n\n"
-        "Return strict JSON with keys:\n"
+        "Return ONLY valid JSON (no markdown fences) with keys:\n"
         '1. "active_theme_title": short 2-5 word core growth theme (e.g. "CDMO / Capacity Expansion")\n'
         '2. "active_theme_summary": 1-2 crisp sentences grounded ONLY in the numbers and filings above\n'
         '3. "trust_rationale": 1 crisp sentence explaining management delivery/credibility\n'
         '4. "highlights": array of up to 3 objects {"tag": short metric tag like "Rev +23%", "badge": date or quarter, "summary": 1 sentence}'
     )
 
+    raw_text = None
     try:
-        raw_text = ai_service._call_gemini(prompt)
+        # 1. Try active Gemini models cleanly (failover on transient 503/429/404)
+        gemini_candidates = []
+        for gm in [os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest"), "gemini-3.1-flash-lite", "gemini-flash-latest"]:
+            if gm and gm not in gemini_candidates:
+                gemini_candidates.append(gm)
+
+        for gm in gemini_candidates:
+            raw_text = ai_service._call_gemini(gm, prompt)
+            if raw_text:
+                break
+
+        # 2. Fallback to active NVIDIA NIM models if Gemini fails or is unconfigured
         if not raw_text:
-            nim_resp = ai_service._call_nim(
-                "meta/llama-3.1-70b-instruct",
-                [{"role": "user", "content": prompt}],
-                max_tokens=450,
-            )
-            choices = (nim_resp or {}).get("choices") or []
-            if choices:
-                raw_text = ((choices[0].get("message") or {}).get("content") or "").strip()
+            nim_candidates = []
+            env_nim = os.environ.get("NVIDIA_NIM_MODEL", "")
+            for nm in [env_nim, "qwen/qwen4-35b-a3b", "google/gemma-3-12b-it"]:
+                if nm and nm not in nim_candidates:
+                    nim_candidates.append(nm)
+            for nm in nim_candidates:
+                nim_resp = ai_service._call_nim(
+                    nm,
+                    [
+                        {"role": "system", "content": "You are an institutional equity research analyst. Output strictly valid JSON."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    temperature=0.2,
+                )
+                choices = (nim_resp or {}).get("choices") or []
+                if choices:
+                    raw_text = ((choices[0].get("message") or {}).get("content") or "").strip()
+                    if raw_text:
+                        break
 
         if not raw_text:
             return None
 
-        match = re.search(r"\{.*\}", raw_text, re.DOTALL)
+        cleaned = re.sub(r"```(?:json)?|```", "", raw_text).strip()
+        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
         if match:
             parsed = json.loads(match.group(0))
             if isinstance(parsed, dict):
                 return parsed
     except Exception as e:
-        logger.debug("Optional AI chart narrative skipped for %s: %s", symbol, e)
+        logger.warning("AI Concall narrative synthesis failed for %s: %s", symbol, e)
     return None
+
+
+def _clean_announcement_tag(raw_title: str) -> str:
+    """Strip verbose SEBI LODR boilerplate prefixes so trigger card tags show the real catalyst."""
+    cleaned = re.sub(
+        r"^(?:Announcement|Intimation|Disclosure|Update)\s+under\s+Regulation\s+\d+(?:\s*\([^)]+\))?\s*[-–:]?\s*",
+        "",
+        raw_title or "",
+        flags=re.IGNORECASE,
+    ).strip(" -–:")
+    cleaned = cleaned or raw_title or "BSE Filing"
+    return (cleaned[:28] + "...") if len(cleaned) > 28 else cleaned
 
 
 def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str, Any]:
@@ -1132,11 +1191,11 @@ def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str
             if now - ts < _RESEARCH_CACHE_TTL:
                 return cached
 
-    # 1. Fetch Screener.in company data (cached 6h)
+    # 1. Fetch Screener.in company data (consolidated prioritized, cached 6h)
     screener_data = None
     try:
         from app.services.screener_in_client import ScreenerInClient
-        screener_data = ScreenerInClient(timeout=4.0).fetch_company_data(clean_sym)
+        screener_data = ScreenerInClient(timeout=4.0).fetch_company_data(clean_sym, prefer_consolidated=True)
     except Exception as e:
         logger.debug("Screener lookup skipped for %s: %s", clean_sym, e)
 
@@ -1156,7 +1215,8 @@ def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str
     try:
         from flask import has_app_context, current_app
         if has_app_context():
-            from app.models import MomentumScore, InsiderTransaction, CorporateEvent, MarketEvent, NewsArticle
+            from app.extensions import db
+            from app.models import MomentumScore, InsiderTransaction, CorporateEvent, NewsArticle
             # Check latest screener/stage cache for exact RS score if populated
             stage_cache = current_app.config.get("STAGE_ANALYSIS_RESULTS") or {}
             if clean_sym in stage_cache and isinstance(stage_cache[clean_sym], dict):
@@ -1164,45 +1224,57 @@ def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str
                 if cached_rs:
                     rs_rating = int(round(cached_rs))
 
-            ms = MomentumScore.query.filter_by(symbol=clean_sym).order_by(MomentumScore.date.desc()).first()
-            if ms:
-                mcs_score = ms.total_score
+            try:
+                ms = MomentumScore.query.filter_by(symbol=clean_sym).order_by(MomentumScore.date.desc()).first()
+                if ms:
+                    mcs_score = ms.total_score
+            except Exception:
+                db.session.rollback()
 
-            ins_rows = (
-                InsiderTransaction.query.filter_by(symbol=clean_sym)
-                .order_by(InsiderTransaction.transaction_date.desc())
-                .limit(10)
-                .all()
-            )
-            insider_txs = [r.to_dict() for r in ins_rows]
+            try:
+                ins_rows = (
+                    InsiderTransaction.query.filter_by(symbol=clean_sym)
+                    .order_by(InsiderTransaction.transaction_date.desc())
+                    .limit(10)
+                    .all()
+                )
+                insider_txs = [r.to_dict() for r in ins_rows]
+            except Exception:
+                db.session.rollback()
 
-            ce_rows = (
-                CorporateEvent.query.filter_by(symbol=clean_sym)
-                .order_by(CorporateEvent.event_date.desc())
-                .limit(8)
-                .all()
-            )
-            for ce in ce_rows:
-                db_events.append({
-                    "date": ce.event_date.isoformat() if ce.event_date else "",
-                    "type": ce.event_type or "EVENT",
-                    "headline": ce.headline or "",
-                    "url": ce.raw_url or "",
-                })
+            try:
+                ce_rows = (
+                    CorporateEvent.query.filter_by(symbol=clean_sym)
+                    .order_by(CorporateEvent.event_date.desc())
+                    .limit(8)
+                    .all()
+                )
+                for ce in ce_rows:
+                    db_events.append({
+                        "date": ce.event_date.isoformat() if ce.event_date else "",
+                        "type": ce.event_type or "EVENT",
+                        "headline": ce.headline or "",
+                        "url": ce.raw_url or "",
+                    })
+            except Exception:
+                db.session.rollback()
 
-            news_rows = (
-                NewsArticle.query.filter_by(symbol=clean_sym)
-                .order_by(NewsArticle.published_at.desc())
-                .limit(6)
-                .all()
-            )
-            for na in news_rows:
-                db_news.append({
-                    "date": na.published_at.strftime("%Y-%m-%d") if na.published_at else "",
-                    "title": na.title or "",
-                    "summary": na.summary or "",
-                    "url": na.url or "",
-                })
+            try:
+                news_rows = (
+                    NewsArticle.query.filter_by(symbol=clean_sym)
+                    .order_by(NewsArticle.published_at.desc())
+                    .limit(6)
+                    .all()
+                )
+                for na in news_rows:
+                    db_news.append({
+                        "date": na.published_at.strftime("%Y-%m-%d") if na.published_at else "",
+                        "title": na.title or "",
+                        "summary": na.summary or "",
+                        "url": na.url or "",
+                    })
+            except Exception:
+                db.session.rollback()
     except Exception as e:
         logger.debug("DB enrichment skipped for chart research %s: %s", clean_sym, e)
 
@@ -1259,9 +1331,9 @@ def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str
 
     for ann in announcements[:5]:
         ann_summary = ann.get("summary") or ann.get("title") or ""
-        short_tag = ann.get("title", "Filing")[:28]
+        short_tag = _clean_announcement_tag(ann.get("title", "Filing"))
         key_triggers.append({
-            "tag": short_tag + ("..." if len(ann.get("title", "")) > 28 else ""),
+            "tag": short_tag,
             "badge": ann.get("date_label") or ann.get("date_iso") or "Filing",
             "summary": ann_summary,
             "kind": "filing",
@@ -1280,7 +1352,7 @@ def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str
 
     ai_applied = False
     if include_ai:
-        ai_out = _generate_ai_narrative(clean_sym, about, matrix, announcements, trust_info)
+        ai_out = _generate_ai_narrative(clean_sym, about, matrix, announcements, concalls, trust_info)
         if ai_out:
             ai_applied = True
             if ai_out.get("active_theme_title"):
@@ -1341,6 +1413,15 @@ def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str
     for pp in telemetry.get("pocket_pivots") or []:
         _add_mark(pp["date"], "pocket_pivot", "PP", f"Pocket Pivot: {pp['rvol']}x RVOL @ ₹{pp['price']}")
 
+    ai_status = "skipped"
+    if include_ai:
+        if ai_applied:
+            ai_status = "applied"
+        else:
+            from app.services.ai_service import ai_service
+            nim_k, gem_k = ai_service._get_api_keys()
+            ai_status = "error" if (nim_k or gem_k) else "no_keys"
+
     bundle = {
         "symbol": clean_sym,
         "profile": {
@@ -1366,12 +1447,18 @@ def get_chart_research_bundle(symbol: str, include_ai: bool = False) -> Dict[str
         "key_triggers": key_triggers[:8],
         "markers": markers,
         "ai_applied": ai_applied,
+        "ai_status": ai_status,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
     }
 
-    with _RESEARCH_CACHE_LOCK:
-        target_cache = _RESEARCH_AI_CACHE if ai_applied else _RESEARCH_CACHE
-        target_cache[clean_sym] = (now, bundle)
+    has_fundamentals = bool(
+        (screener_data or {}).get("quarterly_results")
+        or ((screener_data or {}).get("ratios") or {}).get("market_cap") is not None
+    )
+    if has_fundamentals:
+        with _RESEARCH_CACHE_LOCK:
+            target_cache = _RESEARCH_AI_CACHE if ai_applied else _RESEARCH_CACHE
+            target_cache[clean_sym] = (now, bundle)
 
     return bundle
 

@@ -535,6 +535,11 @@ body[data-chart-theme="light"] {
   background: var(--chart-accent-bg);
 }
 
+.concall-muted {
+  font-size: 10px;
+  color: var(--chart-text-dim);
+}
+
 .header-mobile-ticker {
   display: none;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);

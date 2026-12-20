@@ -25,7 +25,21 @@ logger = logging.getLogger(__name__)
 # ─── In-memory TTL cache ────────────────────────────────────────────────────────
 _SCREENER_CACHE: Dict[str, Any] = {}
 _SCREENER_CACHE_LOCK = threading.Lock()
+_GLOBAL_RATE_LOCK = threading.Lock()
+_GLOBAL_LAST_REQUEST_TIME = 0.0
 _DEFAULT_CACHE_TTL = 6 * 3600  # 6 hours
+
+
+def _normalize_screener_symbol(symbol: str) -> str:
+    """Strip NSE:/BSE: prefixes and .NS/.BO suffixes for Screener.in URLs."""
+    s = (symbol or "").upper().strip()
+    for pfx in ("NSE:", "BSE:", "BO:"):
+        if s.startswith(pfx):
+            s = s[len(pfx):]
+    for sfx in (".NS", ".BO"):
+        if s.endswith(sfx):
+            s = s[:-len(sfx)]
+    return s.strip()
 
 
 def _clean(text: str) -> str:
@@ -64,7 +78,7 @@ class ScreenerInClient:
     }
 
     def __init__(self, timeout: float = 3.0, cache_ttl: int = _DEFAULT_CACHE_TTL,
-                 rate_limit_ms: int = 100):
+                 rate_limit_ms: int = 200):
         """
         Initialize the Screener.in client.
 
@@ -76,37 +90,37 @@ class ScreenerInClient:
         self.timeout = timeout
         self.cache_ttl = cache_ttl
         self.rate_limit_delay = rate_limit_ms / 1000.0
-        self._last_request_time = 0.0
-        self._rate_lock = threading.Lock()
 
-    def fetch_company_data(self, symbol: str) -> Optional[Dict[str, Any]]:
+    def fetch_company_data(self, symbol: str, prefer_consolidated: bool = False) -> Optional[Dict[str, Any]]:
         """
         Fetch comprehensive fundamental data for a symbol from Screener.in.
 
-        Tries consolidated first, then standalone as fallback.
-        Results are cached with TTL.
-
         Args:
-            symbol: NSE stock symbol (e.g., 'RELIANCE', 'TCS')
+            symbol: NSE/BSE stock symbol (e.g., 'RELIANCE', 'TCS', 'TIMEX.NS')
+            prefer_consolidated: When True, checks `/consolidated/` before standalone.
 
         Returns:
             Dictionary with structured fundamental data, or None on failure.
             Keys: 'ratios', 'quarterly_results', 'shareholding',
-                  'cash_flow', 'profit_loss', 'source'
+                  'cash_flow', 'profit_loss', 'source', 'about',
+                  'sector', 'industry', 'announcements', 'concalls'
         """
-        clean_sym = symbol.upper().strip()
+        clean_sym = _normalize_screener_symbol(symbol)
+        if not clean_sym:
+            return None
+        cache_key = f"{clean_sym}:cons" if prefer_consolidated else clean_sym
         now = time.time()
 
         # Check cache
         with _SCREENER_CACHE_LOCK:
-            if clean_sym in _SCREENER_CACHE:
-                cached = _SCREENER_CACHE[clean_sym]
+            if cache_key in _SCREENER_CACHE:
+                cached = _SCREENER_CACHE[cache_key]
                 if now - cached['timestamp'] < self.cache_ttl:
-                    logger.debug(f"Screener.in cache hit for {clean_sym}")
+                    logger.debug(f"Screener.in cache hit for {cache_key}")
                     return cached['data']
 
         # Fetch from Screener.in
-        html = self._fetch_html(clean_sym)
+        html = self._fetch_html(clean_sym, prefer_consolidated=prefer_consolidated)
         if not html:
             return None
 
@@ -115,48 +129,104 @@ class ScreenerInClient:
 
             # Cache the result
             with _SCREENER_CACHE_LOCK:
-                _SCREENER_CACHE[clean_sym] = {
+                _SCREENER_CACHE[cache_key] = {
                     'timestamp': time.time(),
                     'data': data
                 }
 
-            logger.info(f"Screener.in data fetched for {clean_sym}")
+            logger.info(f"Screener.in data fetched for {cache_key}")
             return data
 
         except Exception as e:
             logger.error(f"Error parsing Screener.in data for {clean_sym}: {e}")
             return None
 
-    def _fetch_html(self, symbol: str) -> Optional[str]:
-        """Fetch HTML for a symbol, trying consolidated then standalone."""
+    def _paced_get(self, url: str) -> Any:
+        """Execute a globally rate-limited GET request to Screener.in with 429 retry."""
+        global _GLOBAL_LAST_REQUEST_TIME
         import requests
 
-        urls = [
-            f"{self.BASE_URL}/company/{symbol}/",
-            f"{self.BASE_URL}/company/{symbol}/consolidated/",
-        ]
+        for attempt in range(2):
+            with _GLOBAL_RATE_LOCK:
+                elapsed = time.time() - _GLOBAL_LAST_REQUEST_TIME
+                if elapsed < self.rate_limit_delay:
+                    time.sleep(self.rate_limit_delay - elapsed)
+                _GLOBAL_LAST_REQUEST_TIME = time.time()
 
+            resp = requests.get(url, headers=self.DEFAULT_HEADERS, timeout=self.timeout)
+            if resp.status_code == 429 and attempt == 0:
+                try:
+                    retry_after = float(resp.headers.get("Retry-After", 1.2))
+                except (TypeError, ValueError):
+                    retry_after = 1.2
+                time.sleep(min(2.5, max(0.5, retry_after)))
+                continue
+            return resp
+        return resp
+
+    def _is_usable_html(self, html: str, url: str, symbol: str) -> bool:
+        """Reject short error pages and empty consolidated stubs for standalone-only stocks."""
+        if not html or len(html) <= 1000:
+            return False
+        if url.endswith('/consolidated/'):
+            if 'id="quarters"' not in html:
+                return False
+            from bs4 import BeautifulSoup
+            stub_soup = BeautifulSoup(html, 'html.parser')
+            stub_ratios = self._parse_top_ratios(stub_soup)
+            if (
+                stub_ratios.get('market_cap') is None
+                and stub_ratios.get('current_price') is None
+                and stub_ratios.get('pe') is None
+            ):
+                logger.debug("Skipping empty consolidated stub for %s; trying standalone.", symbol)
+                return False
+        return True
+
+    def _fetch_html(self, symbol: str, prefer_consolidated: bool = False) -> Optional[str]:
+        """Fetch HTML for a symbol, handling consolidated stubs, 429 backoff, and slug aliases."""
+        from urllib.parse import quote
+
+        encoded = quote(symbol, safe="-&")
+        if prefer_consolidated:
+            urls = [
+                f"{self.BASE_URL}/company/{encoded}/consolidated/",
+                f"{self.BASE_URL}/company/{encoded}/",
+            ]
+        else:
+            urls = [
+                f"{self.BASE_URL}/company/{encoded}/",
+                f"{self.BASE_URL}/company/{encoded}/consolidated/",
+            ]
+
+        saw_404 = False
         for url in urls:
             try:
-                # Rate limiting
-                with self._rate_lock:
-                    elapsed = time.time() - self._last_request_time
-                    if elapsed < self.rate_limit_delay:
-                        time.sleep(self.rate_limit_delay - elapsed)
-                    self._last_request_time = time.time()
-
-                resp = requests.get(url, headers=self.DEFAULT_HEADERS,
-                                    timeout=self.timeout)
-                if resp.status_code == 200 and len(resp.text) > 1000:
+                resp = self._paced_get(url)
+                if resp.status_code == 200 and self._is_usable_html(resp.text, url, symbol):
                     return resp.text
-                elif resp.status_code == 404:
-                    continue  # Try next URL
-                else:
-                    logger.debug(f"Screener.in returned {resp.status_code} for {url}")
+                if resp.status_code == 404:
+                    saw_404 = True
                     continue
+                logger.debug(f"Screener.in returned {resp.status_code} for {url}")
             except Exception as e:
                 logger.debug(f"Screener.in request failed for {url}: {e}")
-                continue
+
+        # Slug fallback via Screener search API only when direct URLs returned 404
+        if saw_404:
+            try:
+                search_resp = self._paced_get(f"{self.BASE_URL}/api/company/search/?q={quote(symbol)}")
+                if search_resp.status_code == 200:
+                    hits = search_resp.json() if hasattr(search_resp, 'json') else []
+                    if isinstance(hits, list) and hits:
+                        hit_url = hits[0].get('url', '')
+                        if hit_url:
+                            full_hit = hit_url if hit_url.startswith('http') else f"{self.BASE_URL}{hit_url}"
+                            resp = self._paced_get(full_hit)
+                            if resp.status_code == 200 and self._is_usable_html(resp.text, full_hit, symbol):
+                                return resp.text
+            except Exception as e:
+                logger.debug(f"Screener.in search slug fallback failed for {symbol}: {e}")
 
         logger.warning(f"All Screener.in URLs failed for {symbol}")
         return None
@@ -301,7 +371,7 @@ class ScreenerInClient:
                 profit_row = values
             elif ('eps' in label or 'earningspershare' in label) and 'growth' not in label and eps_row is None:
                 eps_row = values
-            elif ('opm' in label or 'operatingprofitmargin' in label) and 'growth' not in label and opm_row is None:
+            elif ('opm' in label or 'operatingprofitmargin' in label or 'financingmargin' in label) and 'growth' not in label and opm_row is None:
                 opm_row = values
 
         if not sales_row and not profit_row:
@@ -313,10 +383,11 @@ class ScreenerInClient:
             'mar': (3, 31), 'jun': (6, 30), 'sep': (9, 30), 'dec': (12, 31)
         }
 
-        for i, q_name in enumerate(quarter_names):
+        for i, raw_q_name in enumerate(quarter_names):
             try:
+                q_name = re.sub(r'\s*\([^)]*\)', '', raw_q_name).replace('*', '').strip()
                 parts = q_name.split()
-                if len(parts) != 2:
+                if len(parts) < 2:
                     continue
                 m_str, y_str = parts[0], parts[1]
                 year = int(y_str)
@@ -325,6 +396,7 @@ class ScreenerInClient:
                     continue
                 month, day = m_info
                 date_key = f"{year:04d}-{month:02d}-{day:02d}"
+                q_name = f"{m_str[:3].title()} {year}"
             except Exception:
                 continue
 

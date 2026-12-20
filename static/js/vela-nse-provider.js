@@ -291,7 +291,16 @@
       }
 
       let active = true;
+      let closedSynced = false;
       const POLL_INTERVAL = 5000; // 5 seconds
+      let timer = null;
+
+      const stopTimer = () => {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+      };
 
       const poll = async () => {
         if (!active) return;
@@ -302,12 +311,27 @@
           const quote = await res.json();
           if (!quote.price) return;
 
-          // Build a bar update for the current forming candle
-          const today = new Date();
-          const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+          // Resolve exact NSE exchange trading date from market_date/market_time
+          // Never fabricate a synthetic bar using client local wall-clock today on weekends/holidays
+          let sessionDate = quote.market_date;
+          if (!sessionDate && quote.market_time) {
+            try {
+              sessionDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
+                .format(new Date(Number(quote.market_time) * 1000));
+            } catch (_) {
+              sessionDate = null;
+            }
+          }
+          if (!sessionDate) return;
+
+          const state = String(quote.market_state || 'CLOSED').toUpperCase();
+          if (state !== 'REGULAR' && closedSynced) {
+            stopTimer();
+            return;
+          }
 
           const bar = {
-            time: dateToEpochMs(todayStr),
+            time: dateToEpochMs(sessionDate),
             open: quote.open || quote.price,
             high: quote.high || quote.price,
             low: quote.low || quote.price,
@@ -316,19 +340,24 @@
           };
 
           onBar(bar);
+
+          if (state !== 'REGULAR') {
+            closedSynced = true;
+            stopTimer();
+          }
         } catch (err) {
           console.debug('NSE live poll failed:', err.message);
         }
       };
 
-      // Immediate first poll, then interval
+      // Immediate first poll, then interval (automatically stops when market closed/holiday)
       poll();
-      const timer = setInterval(poll, POLL_INTERVAL);
+      timer = setInterval(poll, POLL_INTERVAL);
 
       // Return unsubscribe function
       return () => {
         active = false;
-        clearInterval(timer);
+        stopTimer();
       };
     }
   }

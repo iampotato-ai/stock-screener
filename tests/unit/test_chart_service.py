@@ -367,3 +367,120 @@ def test_chart_intraday_benchmark_and_research_apis(client):
         res_r = client.get("/api/v1/chart/research/SAILIFE")
         assert res_r.status_code == 200
         assert res_r.get_json()["trust"]["score"] == 82
+
+
+def test_live_quote_returns_ist_market_date():
+    import json
+    from unittest.mock import MagicMock
+    from app.services.chart_service import get_live_quote, _live_quote_cache
+
+    _live_quote_cache.clear()
+    # 1796983199 == 2026-12-11 15:29:59 IST (Friday close)
+    fake_payload = json.dumps({
+        "chart": {
+            "result": [{
+                "meta": {
+                    "regularMarketPrice": 124.6,
+                    "chartPreviousClose": 120.94,
+                    "regularMarketOpen": 120.33,
+                    "regularMarketDayHigh": 127.55,
+                    "regularMarketDayLow": 119.37,
+                    "regularMarketVolume": 1159879,
+                    "regularMarketTime": 1796983199,
+                    "marketState": "CLOSED",
+                },
+                "indicators": {"quote": [{}]},
+            }]
+        }
+    }).encode("utf-8")
+
+    mock_resp = MagicMock()
+    mock_resp.__enter__.return_value.read.return_value = fake_payload
+
+    with patch("urllib.request.urlopen", return_value=mock_resp):
+        q = get_live_quote("ARKADE")
+        assert q is not None
+        assert q["market_date"] == "2026-12-11"
+        assert q["market_state"] == "CLOSED"
+
+
+def test_clean_announcement_tag_strips_lodr_boilerplate():
+    from app.services.chart_service import _clean_announcement_tag
+    assert _clean_announcement_tag("Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation") == "Analyst / Investor Meet - In..."
+    assert _clean_announcement_tag("Intimation Under Regulation 30 - Credit Rating") == "Credit Rating"
+    assert _clean_announcement_tag("Block PB#14 Commissioned") == "Block PB#14 Commissioned"
+
+
+def test_generate_ai_narrative_nim_and_gemini_signatures():
+    from app.services.chart_service import _generate_ai_narrative
+
+    fake_json = '{"active_theme_title": "CDMO Capacity Ramp", "active_theme_summary": "PB14 commissioned on schedule.", "trust_rationale": "Zero pledge and steady execution.", "highlights": [{"tag": "Rev +23%", "badge": "Q2 FY27", "summary": "Revenue rose 22.8% YoY."}]}'
+    matrix = {"rows": [{"fq": "Sep-26", "sales": 659, "sales_yoy_pct": 22.8, "eps": 4.63, "eps_yoy_pct": 15.7, "opm_pct": 28}]}
+    trust = {"score": 82}
+
+    # Case 1: Gemini returns valid payload with 2-arg (model, prompt) signature
+    with patch("app.services.ai_service.ai_service._call_gemini") as mock_gem, \
+         patch("app.services.ai_service.ai_service._call_nim") as mock_nim:
+        mock_gem.return_value = f"```json\n{fake_json}\n```"
+        res = _generate_ai_narrative("SAILIFE", "CRDMO company", matrix, [], [], trust)
+        assert res is not None
+        assert res["active_theme_title"] == "CDMO Capacity Ramp"
+        assert len(mock_gem.call_args[0]) == 2
+        mock_nim.assert_not_called()
+
+    # Case 2: Gemini unavailable -> NIM fallback called without unsupported max_tokens kwarg
+    with patch("app.services.ai_service.ai_service._call_gemini", return_value=None), \
+         patch("app.services.ai_service.ai_service._call_nim") as mock_nim:
+        mock_nim.return_value = {"choices": [{"message": {"content": fake_json}}]}
+        res2 = _generate_ai_narrative("SAILIFE", "CRDMO company", matrix, [], [], trust)
+        assert res2 is not None
+        assert res2["trust_rationale"] == "Zero pledge and steady execution."
+        assert "max_tokens" not in mock_nim.call_args[1]
+
+
+def test_empty_screener_does_not_poison_research_cache():
+    from app.services.chart_service import clear_research_cache, get_chart_research_bundle, _RESEARCH_CACHE
+
+    clear_research_cache()
+    with patch("app.services.screener_in_client.ScreenerInClient.fetch_company_data", return_value=None), \
+         patch("app.services.chart_service.get_ohlcv", return_value=sample_daily_data(30)):
+        b = get_chart_research_bundle("TRANSIENT")
+        assert b["financials_matrix"]["rows"] == []
+        assert "TRANSIENT" not in _RESEARCH_CACHE
+    clear_research_cache()
+
+
+def test_intraday_ohlcv_filters_to_nse_regular_session_ist():
+    import json
+    from unittest.mock import MagicMock
+    from datetime import datetime, timezone, timedelta
+    from app.services.chart_service import _fetch_intraday_ohlcv, _INTRADAY_CACHE
+
+    _INTRADAY_CACHE.clear()
+    ist = timezone(timedelta(hours=5, minutes=30))
+    t_pre = int(datetime(2026, 12, 17, 9, 5, tzinfo=ist).timestamp())
+    t_open = int(datetime(2026, 12, 17, 9, 15, tzinfo=ist).timestamp())
+    t_close = int(datetime(2026, 12, 17, 15, 15, tzinfo=ist).timestamp())
+    t_post = int(datetime(2026, 12, 17, 15, 30, tzinfo=ist).timestamp())
+
+    payload = json.dumps({
+        "chart": {
+            "result": [{
+                "timestamp": [t_pre, t_open, t_close, t_post],
+                "indicators": {
+                    "quote": [{
+                        "open": [100, 101, 102, 103],
+                        "high": [101, 102, 103, 103],
+                        "low": [99, 100, 101, 103],
+                        "close": [100, 101.5, 102.5, 103],
+                        "volume": [0, 500, 800, 0],
+                    }]
+                }
+            }]
+        }
+    }).encode("utf-8")
+    mock_resp = MagicMock()
+    mock_resp.__enter__.return_value.read.return_value = payload
+    with patch("urllib.request.urlopen", return_value=mock_resp):
+        bars = _fetch_intraday_ohlcv("TIMEX.NS", range_str="5d", interval="15m")
+        assert [b["time"] for b in bars] == [t_open, t_close]

@@ -52,11 +52,16 @@ class AIService:
                 
                 resp = requests.post(url, json=payload, headers=headers, timeout=30)
                 
-                # Check for rate limit (429)
+                # Check for rate limit (429) or permanent client/retired model errors (404/410)
                 if resp.status_code == 429:
                     self.nim_circuit_breaker_until = time.time() + 15.0
                     if current_app:
                         current_app.logger.warning("NIM returned 429. Opening circuit breaker for 15s.")
+                    return None
+                if resp.status_code in (400, 401, 403, 404, 410):
+                    self.nim_circuit_breaker_until = time.time() + 120.0
+                    if current_app:
+                        current_app.logger.warning(f"NIM returned permanent status {resp.status_code} for {model}; skipping retries.")
                     return None
                 
                 resp.raise_for_status()
@@ -96,23 +101,31 @@ class AIService:
             }]
         }
 
-        try:
-            if current_app:
-                current_app.logger.info(f"Calling Gemini Fallback API (model: {model})")
-            resp = requests.post(url, json=payload, headers=headers, timeout=15)
-            resp.raise_for_status()
-            
-            data = resp.json()
-            candidates = data.get("candidates", [])
-            if candidates:
-                parts = candidates[0].get("content", {}).get("parts", [])
-                if parts:
-                    return parts[0].get("text")
-            return None
-        except Exception as e:
-            if current_app:
-                current_app.logger.error(f"Gemini API request failed: {e}")
-            return None
+        for attempt in range(2):
+            try:
+                if current_app:
+                    current_app.logger.info(f"Calling Gemini Fallback API (model: {model})")
+                resp = requests.post(url, json=payload, headers=headers, timeout=15)
+                if resp.status_code in (429, 502, 503, 504) and attempt == 0:
+                    time.sleep(0.8)
+                    continue
+                resp.raise_for_status()
+
+                data = resp.json()
+                candidates = data.get("candidates", [])
+                if candidates:
+                    parts = candidates[0].get("content", {}).get("parts", [])
+                    if parts:
+                        return parts[0].get("text")
+                return None
+            except Exception as e:
+                if attempt == 0 and any(code in str(e) for code in ("429", "502", "503", "504")):
+                    time.sleep(0.8)
+                    continue
+                if current_app:
+                    current_app.logger.error(f"Gemini API request failed: {e}")
+                return None
+        return None
 
     def generate_thesis_and_reasoning(self, symbol: str, technicals: dict, financials: list, announcements: list) -> dict:
         """Generate AI Score Breakdown & Thesis with internal reasoning chain."""

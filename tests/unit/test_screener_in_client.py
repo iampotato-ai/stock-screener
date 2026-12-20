@@ -418,87 +418,6 @@ class TestScreenerInClientNetwork:
 
         assert data is None
 
-
-class TestScreenerExtendedParsing:
-    """Tests for YoY growth row filtering and profile/document extraction."""
-
-    def setup_method(self):
-        self.client = ScreenerInClient()
-
-    def test_quarterly_results_ignores_yoy_growth_row(self):
-        from bs4 import BeautifulSoup
-        html = """
-        <html><body>
-        <section id="quarters">
-          <table>
-            <thead>
-              <tr><th></th><th>Dec 2025</th><th>Mar 2026</th><th>Jun 2026</th><th>Sep 2026</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Sales+</td><td>480</td><td>520</td><td>547</td><td>647</td></tr>
-              <tr><td>YoY Sales growth</td><td>10%</td><td>12%</td><td>13%</td><td>23%</td></tr>
-              <tr><td>OPM %</td><td>25%</td><td>26%</td><td>26%</td><td>28%</td></tr>
-              <tr><td>Net Profit+</td><td>58</td><td>65</td><td>71</td><td>96</td></tr>
-              <tr><td>EPS in Rs</td><td>2.80</td><td>3.10</td><td>3.36</td><td>4.52</td></tr>
-            </tbody>
-          </table>
-        </section>
-        </body></html>
-        """
-        soup = BeautifulSoup(html, 'html.parser')
-        quarters = self.client._parse_quarterly_results(soup)
-        assert len(quarters) == 4
-        assert quarters[-1]['quarter'] == 'Sep 2026'
-        assert quarters[-1]['revenue'] == 647.0
-        assert quarters[-2]['revenue'] == 547.0
-
-    def test_parse_company_profile_and_docs(self):
-        from bs4 import BeautifulSoup
-        html = """
-        <html><body>
-        <div class="company-profile">
-          <div class="about"><p>Incorporated in 1999, Sai Life Sciences Ltd executes CDMO contracts<sup><a href="#">[1]</a></sup></p></div>
-        </div>
-        <section id="peers">
-          <p class="sub">Sector: <a href="/s/pharma">Pharmaceuticals &amp; Biotechnology</a> Industry: <a href="/i/cdmo">Pharmaceuticals</a></p>
-        </section>
-        <section id="documents">
-          <div class="documents">
-            <h3>Announcements</h3>
-            <ul class="list-links">
-              <li><a href="https://bse.example/all/corp-announcements/">All</a></li>
-              <li><a href="https://bse.example/block14.pdf">Commencement Of Production Block
-                <div class="ink-600 smaller"><time datetime="2026-12-01T14:59:53+05:30">1 Dec</time> - Block PB#14 commissioned at Bidar.</div>
-              </a></li>
-            </ul>
-          </div>
-          <div class="documents concalls">
-            <h3>Concalls</h3>
-            <ul>
-              <li>
-                <div>Nov 2026</div>
-                <a href="https://bse.example/tr.pdf">Transcript</a>
-                <a href="https://bse.example/ppt.pdf">PPT</a>
-                <button data-url="/concalls/summary/999/">AI Summary</button>
-              </li>
-            </ul>
-          </div>
-        </section>
-        </body></html>
-        """
-        soup = BeautifulSoup(html, 'html.parser')
-        parsed = self.client._parse_company_profile_and_docs(soup)
-        assert '[1]' not in parsed['about']
-        assert 'Sai Life Sciences Ltd' in parsed['about']
-        assert parsed['sector'] == 'Pharmaceuticals & Biotechnology'
-        assert parsed['industry'] == 'Pharmaceuticals'
-        assert len(parsed['announcements']) == 1
-        assert parsed['announcements'][0]['date_iso'] == '2026-12-01'
-        assert 'Block PB#14' in parsed['announcements'][0]['summary']
-        assert len(parsed['concalls']) == 1
-        assert parsed['concalls'][0]['quarter'] == 'Nov 2026'
-        assert parsed['concalls'][0]['summary_url'] == 'https://www.screener.in/concalls/summary/999/'
-
     @patch('app.services.screener_in_client.requests.get')
     def test_timeout_handling(self, mock_get):
         """Should handle request timeouts gracefully."""
@@ -509,87 +428,6 @@ class TestScreenerExtendedParsing:
         data = client.fetch_company_data('SLOW')
 
         assert data is None
-
-
-class TestScreenerExtendedParsing:
-    """Tests for YoY growth row filtering and profile/document extraction."""
-
-    def setup_method(self):
-        self.client = ScreenerInClient()
-
-    def test_quarterly_results_ignores_yoy_growth_row(self):
-        from bs4 import BeautifulSoup
-        html = """
-        <html><body>
-        <section id="quarters">
-          <table>
-            <thead>
-              <tr><th></th><th>Dec 2025</th><th>Mar 2026</th><th>Jun 2026</th><th>Sep 2026</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Sales+</td><td>480</td><td>520</td><td>547</td><td>647</td></tr>
-              <tr><td>YoY Sales growth</td><td>10%</td><td>12%</td><td>13%</td><td>23%</td></tr>
-              <tr><td>OPM %</td><td>25%</td><td>26%</td><td>26%</td><td>28%</td></tr>
-              <tr><td>Net Profit+</td><td>58</td><td>65</td><td>71</td><td>96</td></tr>
-              <tr><td>EPS in Rs</td><td>2.80</td><td>3.10</td><td>3.36</td><td>4.52</td></tr>
-            </tbody>
-          </table>
-        </section>
-        </body></html>
-        """
-        soup = BeautifulSoup(html, 'html.parser')
-        quarters = self.client._parse_quarterly_results(soup)
-        assert len(quarters) == 4
-        assert quarters[-1]['quarter'] == 'Sep 2026'
-        assert quarters[-1]['revenue'] == 647.0
-        assert quarters[-2]['revenue'] == 547.0
-
-    def test_parse_company_profile_and_docs(self):
-        from bs4 import BeautifulSoup
-        html = """
-        <html><body>
-        <div class="company-profile">
-          <div class="about"><p>Incorporated in 1999, Sai Life Sciences Ltd executes CDMO contracts<sup><a href="#">[1]</a></sup></p></div>
-        </div>
-        <section id="peers">
-          <p class="sub">Sector: <a href="/s/pharma">Pharmaceuticals &amp; Biotechnology</a> Industry: <a href="/i/cdmo">Pharmaceuticals</a></p>
-        </section>
-        <section id="documents">
-          <div class="documents">
-            <h3>Announcements</h3>
-            <ul class="list-links">
-              <li><a href="https://bse.example/all/corp-announcements/">All</a></li>
-              <li><a href="https://bse.example/block14.pdf">Commencement Of Production Block
-                <div class="ink-600 smaller"><time datetime="2026-12-01T14:59:53+05:30">1 Dec</time> - Block PB#14 commissioned at Bidar.</div>
-              </a></li>
-            </ul>
-          </div>
-          <div class="documents concalls">
-            <h3>Concalls</h3>
-            <ul>
-              <li>
-                <div>Nov 2026</div>
-                <a href="https://bse.example/tr.pdf">Transcript</a>
-                <a href="https://bse.example/ppt.pdf">PPT</a>
-                <button data-url="/concalls/summary/999/">AI Summary</button>
-              </li>
-            </ul>
-          </div>
-        </section>
-        </body></html>
-        """
-        soup = BeautifulSoup(html, 'html.parser')
-        parsed = self.client._parse_company_profile_and_docs(soup)
-        assert '[1]' not in parsed['about']
-        assert 'Sai Life Sciences Ltd' in parsed['about']
-        assert parsed['sector'] == 'Pharmaceuticals & Biotechnology'
-        assert parsed['industry'] == 'Pharmaceuticals'
-        assert len(parsed['announcements']) == 1
-        assert parsed['announcements'][0]['date_iso'] == '2026-12-01'
-        assert 'Block PB#14' in parsed['announcements'][0]['summary']
-        assert len(parsed['concalls']) == 1
-        assert parsed['concalls'][0]['quarter'] == 'Nov 2026'
-        assert parsed['concalls'][0]['summary_url'] == 'https://www.screener.in/concalls/summary/999/'
 
     @patch('app.services.screener_in_client.requests.get')
     def test_empty_html_ignored(self, mock_get):
@@ -684,3 +522,130 @@ class TestScreenerExtendedParsing:
         assert len(parsed['concalls']) == 1
         assert parsed['concalls'][0]['quarter'] == 'Nov 2026'
         assert parsed['concalls'][0]['summary_url'] == 'https://www.screener.in/concalls/summary/999/'
+
+    def test_quarterly_results_parses_bank_financing_margin(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <section id="quarters">
+          <table>
+            <thead><tr><th></th><th>Jun 2026</th><th>Sep 2026</th></tr></thead>
+            <tbody>
+              <tr><td>Revenue+</td><td>79363</td><td>83427</td></tr>
+              <tr><td>YoY Revenue growth</td><td>2%</td><td>9%</td></tr>
+              <tr><td>Financing Margin %</td><td>20%</td><td>21%</td></tr>
+              <tr><td>Net Profit+</td><td>19000</td><td>20100</td></tr>
+              <tr><td>EPS in Rs</td><td>12.38</td><td>12.65</td></tr>
+            </tbody>
+          </table>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        quarters = self.client._parse_quarterly_results(soup)
+        assert len(quarters) == 2
+        assert quarters[-1]['revenue'] == 83427.0
+        assert quarters[-1]['opm'] == 21.0
+
+    @patch('app.services.screener_in_client.requests.get')
+    def test_prefer_consolidated_fetches_consolidated_first(self, mock_get):
+        ScreenerInClient.clear_cache()
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.text = SAMPLE_COMPANY_HTML
+        mock_get.return_value = mock_resp
+
+        data = self.client.fetch_company_data('SAILIFE', prefer_consolidated=True)
+        assert data is not None
+        assert mock_get.call_args_list[0][0][0] == 'https://www.screener.in/company/SAILIFE/consolidated/'
+        ScreenerInClient.clear_cache()
+
+    def test_quarterly_results_strips_parenthetical_standalone_tags(self):
+        from bs4 import BeautifulSoup
+        html = """
+        <html><body>
+        <section id="quarters">
+          <table>
+            <thead><tr><th></th><th>Jun 2026 (S)</th><th>Sep 2026 (S)</th></tr></thead>
+            <tbody>
+              <tr><td>Sales+</td><td>219</td><td>358</td></tr>
+              <tr><td>OPM %</td><td>11%</td><td>16%</td></tr>
+              <tr><td>Net Profit+</td><td>18</td><td>42</td></tr>
+              <tr><td>EPS in Rs</td><td>1.80</td><td>4.15</td></tr>
+            </tbody>
+          </table>
+        </section>
+        </body></html>
+        """
+        soup = BeautifulSoup(html, 'html.parser')
+        quarters = self.client._parse_quarterly_results(soup)
+        assert len(quarters) == 2
+        assert quarters[-1]['quarter'] == 'Sep 2026'
+        assert quarters[-1]['revenue'] == 358.0
+
+    @patch('app.services.screener_in_client.requests.get')
+    def test_empty_consolidated_stub_falls_back_to_standalone(self, mock_get):
+        ScreenerInClient.clear_cache()
+        empty_cons_html = """
+        <html><body>
+        <ul id="top-ratios">
+          <li><span class="name">Market Cap</span><span class="number"></span></li>
+          <li><span class="name">Current Price</span><span class="number"></span></li>
+        </ul>
+        <section id="quarters"><table><thead><tr><th></th><th>Sep 2026 (S)</th></tr></thead><tbody></tbody></table></section>
+        </body></html>
+        """ + (" " * 1000)
+
+        cons_resp = MagicMock()
+        cons_resp.status_code = 200
+        cons_resp.text = empty_cons_html
+
+        standalone_resp = MagicMock()
+        standalone_resp.status_code = 200
+        standalone_resp.text = SAMPLE_COMPANY_HTML
+
+        mock_get.side_effect = [cons_resp, standalone_resp]
+        data = self.client.fetch_company_data('TIMEX', prefer_consolidated=True)
+        assert data is not None
+        assert data['ratios']['market_cap'] == 1500000.0
+        assert mock_get.call_count == 2
+        ScreenerInClient.clear_cache()
+
+    @patch('app.services.screener_in_client.requests.get')
+    def test_normalizes_exchange_suffixes_and_handles_429(self, mock_get):
+        ScreenerInClient.clear_cache()
+        r429 = MagicMock()
+        r429.status_code = 429
+        r429.headers = {"Retry-After": "0"}
+        r200 = MagicMock()
+        r200.status_code = 200
+        r200.text = SAMPLE_COMPANY_HTML
+        mock_get.side_effect = [r429, r200]
+
+        client = ScreenerInClient(rate_limit_ms=0)
+        data = client.fetch_company_data('NSE:ADVAIT.NS', prefer_consolidated=True)
+        assert data is not None
+        assert data['symbol'] == 'ADVAIT'
+        assert mock_get.call_args_list[0][0][0] == 'https://www.screener.in/company/ADVAIT/consolidated/'
+        ScreenerInClient.clear_cache()
+
+    @patch('app.services.screener_in_client.requests.get')
+    def test_404_falls_back_to_screener_search_slug(self, mock_get):
+        ScreenerInClient.clear_cache()
+        r404 = MagicMock()
+        r404.status_code = 404
+
+        r_search = MagicMock()
+        r_search.status_code = 200
+        r_search.json.return_value = [{"id": 999, "name": "Renamed Co", "url": "/company/NEWCO/consolidated/"}]
+
+        r_ok = MagicMock()
+        r_ok.status_code = 200
+        r_ok.text = SAMPLE_COMPANY_HTML
+
+        mock_get.side_effect = [r404, r404, r_search, r_ok]
+        client = ScreenerInClient(rate_limit_ms=0)
+        data = client.fetch_company_data('OLDCO', prefer_consolidated=True)
+        assert data is not None
+        assert data['ratios']['market_cap'] == 1500000.0
+        ScreenerInClient.clear_cache()

@@ -431,7 +431,19 @@
     } finally {
       if (aiBtn) {
         aiBtn.disabled = false;
-        aiBtn.textContent = (currentBundle && currentBundle.ai_applied) ? '✨ AI Audited' : '✨ AI Concall Audit';
+        if (currentBundle && currentBundle.ai_applied) {
+          aiBtn.textContent = '✨ AI Audited';
+          aiBtn.title = 'AI Concall & Trust Audit applied (24h cached)';
+        } else if (includeAi && currentBundle && currentBundle.ai_status === 'no_keys') {
+          aiBtn.textContent = '✨ AI Keys N/A';
+          aiBtn.title = 'Configure GEMINI_API_KEY or NVIDIA_NIM_API_KEY in .env to enable AI Concall Synthesis';
+        } else if (includeAi && currentBundle && (currentBundle.ai_status === 'error' || currentBundle.ai_status === 'unavailable')) {
+          aiBtn.textContent = '✨ Retry AI Audit';
+          aiBtn.title = 'AI providers temporarily busy — click to retry synthesis';
+        } else {
+          aiBtn.textContent = '✨ AI Concall Audit';
+          aiBtn.title = 'Synthesize active theme and trust rationale via AI';
+        }
       }
     }
   }
@@ -566,7 +578,7 @@
           if (c.transcript_url) links.push(`<a href="${escHtml(c.transcript_url)}" target="_blank" rel="noopener">Transcript</a>`);
           if (c.ppt_url) links.push(`<a href="${escHtml(c.ppt_url)}" target="_blank" rel="noopener">PPT</a>`);
           if (c.rec_url) links.push(`<a href="${escHtml(c.rec_url)}" target="_blank" rel="noopener">Audio</a>`);
-          if (c.summary_url) links.push(`<a href="${escHtml(c.summary_url)}" target="_blank" rel="noopener">Notes</a>`);
+          if (links.length === 0) links.push('<span class="concall-muted">Filed</span>');
           return `
             <div class="concall-row">
               <strong>${escHtml(c.quarter)}</strong>
@@ -641,7 +653,10 @@
     }
 
     if (themeTitleEl) themeTitleEl.textContent = theme.title || bundle.symbol;
-    if (themeSumEl) themeSumEl.textContent = theme.summary || prof.about || '';
+    if (themeSumEl) {
+      const rationale = bundle.trust && bundle.trust.rationale ? ` — Trust Audit: ${bundle.trust.rationale}` : '';
+      themeSumEl.textContent = (theme.summary || prof.about || '') + rationale;
+    }
     if (countEl) countEl.textContent = `${triggers.length} catalysts`;
 
     if (feedEl) {
@@ -748,6 +763,26 @@
     }
   }
 
+  // ─── Reset Stale Symbol Widgets ───────────────────────────────────
+  function resetSymbolWidgets(symbol) {
+    currentBundle = null;
+    const descEl = document.getElementById('hud-bio-desc');
+    if (descEl) descEl.textContent = `Loading company overview & disclosures for ${symbol}...`;
+    const tbody = document.getElementById('hud-fin-tbody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="fin-empty">Loading 4Q financials...</td></tr>';
+    const feedEl = document.getElementById('rp-triggers-feed');
+    if (feedEl) feedEl.innerHTML = `<div class="dropdown-empty">Loading filings, concalls & triggers for ${escHtml(symbol)}...</div>`;
+    const concallLbl = document.getElementById('header-concall-label');
+    if (concallLbl) concallLbl.textContent = 'Concall';
+    const trustLbl = document.getElementById('header-trust-label');
+    if (trustLbl) trustLbl.textContent = 'Trust --%';
+    const aiBtn = document.getElementById('btn-rp-ai-audit');
+    if (aiBtn) {
+      aiBtn.textContent = '✨ AI Concall Audit';
+      aiBtn.title = 'Synthesize active theme and trust rationale via AI';
+    }
+  }
+
   // ─── Symbol Switching ─────────────────────────────────────────────
   async function switchSymbol(symbol) {
     if (!symbol) return;
@@ -755,6 +790,7 @@
     if (!upper || upper === currentSymbol) return;
     currentSymbol = upper;
     syncUrl(currentSymbol);
+    resetSymbolWidgets(currentSymbol);
     updateTelemetry(currentSymbol);
     loadResearchBundle(currentSymbol, false);
     loadWatchlists();
@@ -1168,6 +1204,8 @@
           symbol: `nse:${currentSymbol}`,
           timeframe: currentTimeframe,
           live: true,
+          timezone: 'Asia/Kolkata',
+          timeScale: { timezone: 'Asia/Kolkata' },
           theme: currentTheme,
           upColor: '#10b981',
           downColor: '#ef4444',
@@ -1189,6 +1227,8 @@
           chart = new VelaClass(CONTAINER_SELECTOR, {
             data: bars,
             timeframe: currentTimeframe,
+            timezone: 'Asia/Kolkata',
+            timeScale: { timezone: 'Asia/Kolkata' },
             theme: currentTheme,
             upColor: '#10b981',
             downColor: '#ef4444',
